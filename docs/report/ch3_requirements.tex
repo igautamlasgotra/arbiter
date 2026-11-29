@@ -1,0 +1,253 @@
+\chapter{Requirement Analysis and System Specification}
+
+This chapter records what the system had to do and under what constraints. The
+requirements are unusual in one respect: the deliverable is a measurement, so
+several of the hardest ones concern the trustworthiness of numbers rather than
+features.
+
+\section{Feasibility Study}
+
+\textbf{Technical.} A model behind an abstraction, a sandbox for untrusted
+code, and a store for traces are all solved problems. The real risk was
+\emph{volume}: every condition on every task at several seeds is several
+thousand calls against a free tier with per-minute and per-day limits. Three
+measures made it feasible --- an on-disk response cache keyed on the full
+request, rotation across several API keys, and a runner that checkpoints each
+finished task-run and skips it on resume. Section~\ref{sec:defects} describes
+what happened when the quota handling was wrong, which is the clearest evidence
+that these were not optional.
+
+\textbf{Economic.} The project cost nothing beyond electricity: a free model
+tier, a free hosting account, open-source libraries throughout. Avoiding a paid
+tier was a design constraint, and it is why the budget governor, the cache and
+the resumable runner exist in the form they do.
+
+\textbf{Operational.} Two audiences had to be served: ourselves, running
+experiments from a command line and needing reproducibility, and an evaluation
+panel watching a demonstration and needing to see that something real is
+happening. Both are served by one engine --- the interface attaches a listener
+to the same loop the runner drives --- so the demonstration cannot drift away
+from the thing being measured.
+
+\section{Software Requirements Specification}
+
+\subsection{Data Requirements}
+
+A \textbf{task} carries an identifier, a family, a prompt and exactly one
+verification payload: tests and an entry point for code, a reference query and
+a database for SQL, an expected answer for maths. A \textbf{verdict} carries a
+boolean outcome, a graded score in $[0,1]$, feedback text, the validator's
+name, whether it is objective, and structured evidence; graded rather than
+binary is a requirement, because without partial credit the loop cannot
+distinguish ``nearly right'' from ``stuck'' and the no-improvement stop
+condition cannot fire meaningfully. A \textbf{run record} carries every counter
+the comparison needs --- iterations, calls, cached calls, tokens, wall time,
+roles, re-samples, stop reason --- plus the ordered trace, as one line of JSON.
+The benchmark must be \textbf{frozen} and identified by a digest, so that two
+results computed weeks apart are known to refer to the same tasks.
+
+\subsection{Functional Requirements}
+
+Figure~\ref{fig:usecase} shows the actors and what each may do.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=5mm]
+  \node[extbox,minimum width=18mm,minimum height=8mm] (res) {Researcher};
+  \node[extbox,minimum width=18mm,minimum height=8mm,below=20mm of res] (vis) {Visitor};
+  \node[extbox,minimum width=18mm,minimum height=8mm,below=10mm of res] (pan) {Panel};
+
+  \node[sysbox,right=20mm of res.east,anchor=west,minimum width=44mm] (u1) {Run a benchmark sweep};
+  \node[sysbox,below=2.4mm of u1,minimum width=44mm] (u2) {Compute statistics from traces};
+  \node[sysbox,below=2.4mm of u2,minimum width=44mm] (u3) {Run a live task};
+  \node[sysbox,below=2.4mm of u3,minimum width=44mm] (u4) {Watch the execution timeline};
+  \node[sysbox,below=2.4mm of u4,minimum width=44mm] (u5) {Run the offline demonstration};
+  \node[sysbox,below=2.4mm of u5,minimum width=44mm] (u6) {Replay a stored run};
+  \node[sysbox,below=2.4mm of u6,minimum width=44mm] (u7) {Read the results table};
+
+  \begin{scope}[on background layer]
+    \node[draw=sysline,line width=0.6pt,rounded corners=3pt,fit=(u1)(u7),
+          inner sep=4mm,label={[dtitle]above:ARBITER}] (sys) {};
+  \end{scope}
+
+  \draw[flow] (res) -- (u1);  \draw[flow] (res) -- (u2);
+  \draw[flow] (pan) -- (u3);  \draw[flow] (pan) -- (u4);
+  \draw[flow] (vis) -- (u5);  \draw[flow] (vis) -- (u6);
+  \draw[flow] (vis) -- (u7);
+\end{tikzpicture}
+\caption{Use-case diagram. A visitor without the demonstration link may use
+everything that neither executes model-written code nor spends API quota.}
+\label{fig:usecase}
+\end{figure}
+
+\begin{description}[leftmargin=2.8em,style=nextline,itemsep=0pt]
+  \item[FR1] Select roles for a task from a fixed library; never invent one at
+    runtime.
+  \item[FR2] Generate a candidate and validate it with the family's validator,
+    executing the candidate where the family allows.
+  \item[FR3] Return feedback to a solver and revise, until acceptance or until
+    a budget limit, convergence or a repeated output stops the loop; record
+    which.
+  \item[FR4] Record a language-model critique separately from the tool verdict,
+    and flag any case where it accepts what execution rejected.
+  \item[FR5] Decide per iteration whether the feedback is informative enough to
+    justify refining, and otherwise draw an independent sample (condition E).
+  \item[FR6] Derive executable tests for a task supplied at runtime, and
+    decline tasks that cannot be verified rather than guessing.
+  \item[FR7] Run the full sweep across conditions and seeds, resumably, writing
+    one record per task-run.
+  \item[FR8] Compute every reported figure from those traces, refusing to
+    aggregate offline-provider runs.
+  \item[FR9] Stream a live run to a browser as it happens, and replay a stored
+    run with its original timing.
+\end{description}
+
+\subsection{Performance, Security and Maintainability}
+
+A demonstration must show its first agent card within a few seconds, which
+rules out buffering until the run finishes --- hence streaming. A sweep must
+survive interruption without losing completed work. The sandbox must bound
+execution: code that loops forever has to be killed, and a SQL query joining
+four large tables has to be aborted on \emph{work done} rather than elapsed
+time, so the limit is identical on every machine.
+
+The system executes model-written code, so the sandbox is a security boundary.
+Generated code runs in a separate process with no inherited environment --- it
+cannot read an API key --- in a temporary directory, under a timeout, with
+POSIX resource limits where available. The SQL validator opens its database
+read-only. A public URL that executes model-written Python is a remote shell,
+so live runs on the hosted deployment require a token carried in the
+demonstration link. No secret appears in the repository.
+
+For maintainability, the shared types had to be agreed and frozen before the
+three workstreams in Appendix~I began, and conditions must be configurations of
+one engine rather than separate implementations --- if B and E were different
+code paths, a difference between them could be a difference in their defects.
+The offline test suite must exercise the whole loop without an API key.
+
+\subsection{Dependability Requirements}
+
+These are where the project differs from a typical application, and they were
+the hardest to meet.
+
+\begin{itemize}
+  \item A run that fails for an \emph{infrastructure} reason --- exhausted
+        quota, a provider timeout --- must never be recorded as an
+        experimental outcome.
+  \item No condition may consult the validator in a way the conditions it is
+        compared against cannot; in particular the budget-matched single agent
+        must fix its answer before it is scored.
+  \item The offline provider must be impossible to confuse with a real result,
+        enforced in code rather than by convention.
+  \item The benchmark's own reference answers must be verified against its own
+        validators, because a benchmark whose answers fail is measuring itself.
+\end{itemize}
+
+\subsection{Look and Feel}
+
+The interface must make the \emph{kind} of each piece of evidence legible. An
+executed test result and a model's opinion must not look alike, and the
+distinction cannot rest on colour alone, so the opinion is labelled as such on
+the card. A light appearance is the default, because the demonstration happens
+in a lit room, with a dark variant following the operating system.
+
+\section{Validation and Expected Hurdles}
+
+Every requirement above is checked by something that runs: FR1--FR6 and the
+dependability requirements by the offline suite in Section~5.7, the benchmark's
+self-consistency at build time and again as a test, the budget caps by direct
+assertion. Where a requirement could not be fully met --- resource limits are
+unavailable on Windows --- it is recorded as a limitation in Section~6.10
+rather than quietly dropped. Table~\ref{tab:hurdles} lists the hurdles
+anticipated at the outset and what was done about each.
+
+\begin{table}[htbp]
+\centering
+\caption{Hurdles anticipated at the start, and the mitigation adopted.}
+\label{tab:hurdles}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.1cm}
+                              >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Hurdle} & \textbf{Mitigation}\\
+\midrule
+Free-tier rate and daily limits & Response cache, rotation across three keys,
+paced request interval, resumable runner that checkpoints every run.\\
+Executing model-written code & Separate process, no inherited environment,
+temporary directory, timeout, resource limits where available; never exposed
+publicly without a token.\\
+A benchmark too easy to separate the conditions & Stratification by a property
+of the reference solution, reported per stratum so a ceiling is visible rather
+than averaged away.\\
+Non-determinism between runs & Temperature zero by default, explicit seeds, a
+cache keyed on the full request, and several seeds per task.\\
+Comparing conditions of unequal cost & One budget governor meters every call;
+condition A+ is matched per task to what D actually spent on that task.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{SDLC Model Used}
+
+An \textbf{incremental, iteration-driven} model was used, each increment ending
+at a reviewable artefact: Phase~0 the frozen contracts and the bounded loop;
+Phase~1 the validators, baselines and interface; Phase~2 the SQL family, the
+signal gate and the frozen benchmark; Phase~3 the sweep, the statistics and
+this report.
+
+A waterfall would have been wrong for a specific reason. Two of the four
+defects in Section~\ref{sec:defects} were found only by running the system end
+to end and looking at the numbers, and both changed the design --- one a
+prompt, one a termination rule. A process that deferred measurement to a
+testing phase at the end would have found them too late to act on.
+
+\section{Hardware and Software Environment}
+
+\begin{table}[htbp]
+\centering
+\caption{Development and runtime environment.}
+\label{tab:environment}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.1cm}
+                              >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Component} & \textbf{Choice}\\
+\midrule
+Development machine & Windows 11, 8-core x86-64, 16 GB RAM\\
+Language and runtime & Python 3.10\\
+Web framework & FastAPI with Uvicorn; Server-Sent Events for streaming\\
+Data contracts & Pydantic v2\\
+Language model & Google Gemini (Flash-Lite tier) behind a provider abstraction\\
+Execution sandbox & Isolated subprocess, restricted environment, timeout,
+POSIX resource limits where available\\
+SQL engine & SQLite, read-only, with an instruction-count limit\\
+Statistics & SciPy for the exact paired test; Wilson and bootstrap intervals
+implemented directly\\
+Benchmark sources & MBPP+ (EvalPlus), GSM8K, Chinook sample database\\
+Storage & JSONL execution traces and an on-disk response cache\\
+Interface & HTML, CSS and JavaScript, no framework or build step\\
+Hosting & Vercel, single Python function with fluid compute for streaming\\
+Version control & Git and GitHub\\
+Report & \LaTeX, compiled with pdf\LaTeX\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Dependencies, Constraints and Assumptions}
+
+The system depends on a third-party model API, the main external risk: an
+update changes behaviour and a quota limit stops a sweep. The provider
+abstraction, the cache and the resumable runner contain that. We assume the
+benchmark's reference answers are correct --- an assumption tested at build
+time and, in one instance recorded in Section~\ref{sec:defects}, found false
+and fixed. The study is constrained to tasks with an automatic verifier;
+open-ended generation is out of scope, and the system declines such tasks
+rather than pretending to have checked them.
+
+\chaptersummary
+This chapter set out what the system must do and the conditions it must do it
+under, including four dependability requirements that exist because the
+deliverable is a measurement: infrastructure failures must not be recorded as
+results, no condition may be privileged, offline runs must be unusable as
+results, and the benchmark must be checked against itself. The next chapter
+turns these into a design.

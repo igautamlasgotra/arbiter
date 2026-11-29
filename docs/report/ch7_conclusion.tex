@@ -1,0 +1,76 @@
+\chapter{Conclusion and Future Scope}
+
+\section{Conclusion}
+
+This project built an adaptive multi-agent refinement system and then applied
+to it the test its own justification demands. The system works: it accepts an
+unseen task, selects roles for it, validates candidates by executing them
+rather than by asking a model, refines under explicit budget limits, stops for
+a recorded reason, and streams the whole process to a browser. It is deployed
+and it is reproducible --- every figure in Chapter~6 is recomputed from logged
+traces by a single command, and the benchmark is identified by a digest.
+
+The more useful outcome is the measurement. Holding the token budget equal
+changes what the comparison says, and the discipline required to hold it equal
+turned out to be most of the engineering: metering every call in one place,
+matching the single-agent baseline per task rather than on average, and
+refusing to let that baseline consult the validator before fixing its answer.
+Section~6.4 reports what that comparison found.
+
+The contribution we claim is narrow and we would rather state it narrowly than
+overstate it. Signal-gated refinement is a small policy, not an architecture:
+it measures whether the verifier's feedback is localised and still producing
+change, and spends the next call on refinement only while both hold. Its value
+is that it is falsifiable and cheap to check --- its two degenerate thresholds
+coincide with two published baselines, so it interpolates between positions
+already in the literature rather than competing with them, and the endpoints of
+its ablation came free with the main sweep. Whether it pays is an empirical
+question that Chapter~6 answers from measurement, in whichever direction the
+data fell.
+
+Three things we would tell the next student taking this on. First, a benchmark
+is a measuring instrument and must be verified against itself; ours contained a
+task that penalised a correct solution for the name of its function, and we
+only found it because we checked every reference answer against its own
+validator. Second, an infrastructure failure must never be able to enter a
+dataset as a result --- a misread rate limit wrote 905 failures into our trace
+file and reported the sweep complete in thirty seconds. Third, the defect that
+mattered most was invisible in the code and obvious in the numbers: the
+adaptive condition had silently become the one-shot baseline because our prompt
+did not tell the planner that roles and iterations cost differently. None of
+the three would have been caught by reading the source.
+
+\section{Future Scope}
+
+\textbf{Cross-model validation.} Everything reported here uses one model
+family. The provider layer was built as an abstraction precisely so a second
+model could be substituted, and the most informative extension is to run the
+critic on a different model from the generator: the false-accept rate in RQ3
+may be partly a model agreeing with itself, which a cross-model reviewer would
+separate. This was listed in the synopsis and deferred for quota reasons; it
+is the first thing we would do next.
+
+\textbf{A learned gate.} The informativeness measure is deliberately
+hand-specified and its threshold was fixed before the sweep, so that the
+mechanism is interpretable and its ablation is honest. The obvious successor
+is to learn the gating policy from logged traces --- the trace format already
+records every input a learner would need. The reason not to do it here is that
+a learned policy fitted on sixty tasks would be fitted to those sixty tasks.
+
+\textbf{Wider verifier ladder.} Three rungs is enough to show a gradient but
+not to characterise one. Theorem proving, type checking and property-based
+testing all sit at different points between ``names the failing unit'' and
+``says only wrong'', and would make the relationship in RQ2 something that
+could be plotted rather than inferred from three points.
+
+\textbf{Scale and models.} Sixty tasks at three seeds is small; the intervals
+in Chapter~6 are correspondingly wide, and that is the honest limit of what
+this study can claim. The experiment is designed to scale without change --- the
+runner is resumable and the analysis reads only the traces --- so the same
+protocol on several hundred tasks and two or three model sizes is a matter of
+quota rather than of new work.
+
+\textbf{Resource limits on the measurement host.} The sandbox applies CPU and
+memory limits only where the platform provides them, which Windows does not.
+Running the final sweep inside a Linux container would close that gap and is a
+prerequisite for trusting the system with genuinely adversarial code.

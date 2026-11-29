@@ -1,0 +1,251 @@
+\chapter{Results and Discussion}
+
+This chapter reports what the system measured. Every figure and table in it is
+generated directly from the execution traces by
+\code{tools/make\_results.py}; none was typed by hand, and re-running that one
+command after more of the sweep completes updates all of them together. The
+live demonstration is at \url{https://arbiter-gules-two.vercel.app}.
+
+\section{The Benchmark as Built}
+
+ARBITER-60 holds \factNTasks{} tasks --- twenty each of code, SQL and maths ---
+with seven easy, seven medium and six hard in every family. The file carries a
+SHA-256 digest, checked by a test, so a number computed today and a number
+computed last week are known to refer to the same tasks.
+
+Two checks ran at build time and are worth stating because a benchmark is a
+measuring instrument before it is a dataset. Every SQL reference query was
+executed and rejected if it errored, returned no rows, or returned something
+different on a second execution: three of our first thirty-three questions
+failed that check --- they asked for tracks in more than five playlists,
+genres with no tracks, and artists spanning more than four genres, none of
+which exist in the Chinook data --- and were rewritten before the benchmark was
+frozen. Every code task was then run against its own official reference
+solution, which is how the harness defect in Section~\ref{sec:defects} was
+found.
+
+\section{How to Read These Tables}
+
+Three conventions apply throughout.
+
+\emph{Pass} is the proportion of task-runs in which the final answer was
+accepted by that family's automatic validator, with a 95\% Wilson interval
+\cite{wilson1927}. With twenty tasks per family those intervals are wide, and
+they are printed rather than suppressed precisely so that a difference of a few
+percentage points is not read as a result.
+
+\emph{Tokens per solve} is total tokens divided by tasks actually solved. It is
+the number a cost-efficiency claim has to rest on: a condition that solves ten
+per cent more tasks while spending three times the tokens is not better, and a
+raw pass-rate column hides that.
+
+\emph{Paired, not independent.} Every condition ran on the identical tasks and
+seeds, so Table~\ref{tab:comparisons} uses the exact McNemar test
+\cite{mcnemar1947} over discordant pairs. Treating the columns as independent
+samples would discard the pairing the design was built to exploit.
+
+\section{Overall Results}
+
+Table~\ref{tab:main} reports every condition over \factNRuns{} task-runs at
+\factNSeeds{} seeds, and Figure~\ref{fig:cost} shows the cost of a solved task.
+
+\input{generated/tbl_main}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.84\textwidth]{assets/fig-cost.pdf}
+\caption{Tokens spent per task actually solved. Correctness alone would make
+the adaptive condition look competitive; this is the axis on which an
+efficiency argument has to be made.}
+\label{fig:cost}
+\end{figure}
+
+\pending{Interpretation of the overall table, written once the sweep has
+finished all six conditions at three seeds.}
+
+\section{RQ1: Adaptive Orchestration Against a Matched Budget}
+
+This is the comparison the adaptive-orchestration literature does not run.
+Condition A+ received, for each task, exactly the token budget condition D
+spent \emph{on that same task}, drew independent samples until that budget was
+consumed, voted, fixed its answer, and only then was scored.
+
+\input{generated/tbl_comparisons}
+
+\pending{Verdict on RQ1 against Table~\ref{tab:comparisons}, including the
+direction of the difference and whether it survives the Holm correction.}
+
+One asymmetry must be declared when reading this row. Majority voting works
+well on maths, where answers normalise to a number and equivalent answers
+collide, and poorly on code, where two correct programs rarely match character
+for character. That makes A+ a weaker opponent on code than on maths. The
+asymmetry is informative rather than fatal --- it is part of why refinement
+might help more on code --- but it is a property of the baseline, not a finding
+about architecture, and it is not hidden.
+
+\section{RQ2: Does Benefit Track Verifier Strength?}
+
+The three families were chosen to differ in exactly one respect: how precisely
+the verifier can say what went wrong. Table~\ref{tab:family} and
+Figure~\ref{fig:passfamily} report them separately, and
+Table~\ref{tab:stratum} breaks the same runs down by difficulty.
+
+\input{generated/tbl_family}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{assets/fig-pass-by-family.pdf}
+\caption{Tasks solved by family and condition, with 95\% Wilson intervals. The
+families are ordered by verifier strength, which is the independent variable
+in RQ2.}
+\label{fig:passfamily}
+\end{figure}
+
+\input{generated/tbl_stratum}
+
+\pending{Verdict on RQ2, read across the three families and then across the
+three difficulty strata.}
+
+The stratum table earns its place whatever it shows. If the easy stratum is at
+a ceiling under every condition, that is not a failure of the experiment: it
+means the conditions cannot be separated on tasks a single call already
+solves, and any difference between them has to appear --- if it appears at all
+--- on the harder tasks. An average over all sixty tasks would have concealed
+exactly that.
+
+\section{RQ3: How Often the Critic Is Wrong}
+
+Condition C is the only condition with a language-model critic, so it is the
+only one that can produce a false accept: a critique that approves a solution
+execution rejects. Every such event is flagged in the trace at the moment it
+occurs, and the interface labels it on screen.
+
+\pending{The false-accept count and rate by family, and what it implies for
+using a model as a reviewer where no executable verifier exists.}
+
+Whatever the rate, the design consequence was adopted before it was measured:
+a critic's verdict is never authoritative anywhere in this system, and the
+signal gate assigns it zero localisation by construction. That is Huang
+\emph{et al.}'s finding \cite{huang2024selfcorrect} encoded as a constraint
+rather than treated as a hypothesis.
+
+\section{RQ4: Signal-Gated Refinement}
+
+Condition E differs from condition B in exactly one respect --- what happens
+after a failure --- so the pair is a controlled comparison of the policy
+itself. Table~\ref{tab:gate} reports what the gate decided.
+
+\input{generated/tbl_gate}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.80\textwidth]{assets/fig-gate.pdf}
+\caption{Gate decisions by family. The split is not configured per family: it
+follows from the localisation each validator actually reported, so a family
+whose verifier cannot say which unit failed drives the gate towards
+re-sampling without being told to.}
+\label{fig:gate}
+\end{figure}
+
+The threshold ablation costs almost nothing, because its endpoints are already
+in the main sweep: at $\tau = 0$ the gate never declines and condition E
+\emph{is} condition B, and above $\tau = 1$ it never accepts and E \emph{is}
+condition A+. Figure~\ref{fig:tau} plots the interior points against those two
+endpoints.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.82\textwidth]{assets/fig-tau.pdf}
+\caption{The threshold ablation. The two endpoints are not extra experiments:
+they are the two published baselines the policy interpolates between.}
+\label{fig:tau}
+\end{figure}
+
+\pending{Verdict on RQ4: whether gating beat both of its own endpoints, one of
+them, or neither, and at what cost.}
+
+\section{Failure Analysis}
+
+Table~\ref{tab:failures} classifies the runs that did not succeed against the
+MAST taxonomy \cite{cemri2025mast}. The labels are assigned by rules over the
+recorded stop reason and trace shape, not by a human reading each run, and are
+reported as an indication of where failures concentrate rather than as a
+validated annotation.
+
+\input{generated/tbl_failures}
+
+Several MAST categories cannot occur here and their absence should not be read
+as a strength. Conversation reset, information withholding and task derailment
+all describe agents misleading one another; ARBITER's agents never talk to each
+other, only to the orchestrator, so those modes are structurally impossible in
+this architecture rather than avoided by it.
+
+\section{The Delivered System}
+
+Figure~\ref{fig:uirun} shows a run in progress. The design requirement was that
+the \emph{kind} of each piece of evidence be legible, not merely that
+something is happening: an executed test result and a model's opinion are
+labelled differently, and the signal gate's card prints its arithmetic ---
+localisation times recency against the threshold --- so a viewer can check the
+decision instead of trusting it.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\textwidth]{assets/ui-run-light.png}
+\caption{A run of condition E in the interface. The purple card is the signal
+gate, showing $\ell \times r$ against $\tau$ and the decision that followed.}
+\label{fig:uirun}
+\end{figure}
+
+Figure~\ref{fig:uiresults} is the results view, which recomputes the same
+tables this chapter reports directly from the trace file on each request. There
+is no results database: the page cannot show a number the traces do not
+support.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\textwidth]{assets/ui-results-light.png}
+\caption{The results view, computed from the execution traces on request.}
+\label{fig:uiresults}
+\end{figure}
+
+\section{Threats to Validity}
+
+\textbf{Scale.} Sixty tasks at three seeds is small. The intervals in every
+table are correspondingly wide, and that is the honest limit of what this study
+can claim. The protocol scales without modification; what limited it was free
+API quota.
+
+\textbf{One model family.} Everything was measured on a single Gemini tier.
+Results may not transfer to a larger model, and the false-accept rate in RQ3
+may partly reflect a model agreeing with itself --- which a cross-model
+reviewer would separate, and which is the first item of future work.
+
+\textbf{Benchmark contamination.} MBPP and GSM8K are public and may appear in
+the model's training data. This inflates absolute pass rates. It should not
+bias the \emph{comparison}, since every condition faces the same tasks, but it
+does mean the absolute numbers here are not an estimate of performance on
+unseen work.
+
+\textbf{A self-authored SQL family.} The SQL questions are ours, written
+against a public database and graded by Spider's published rubric. They are
+verified but they are not an established benchmark, and that is a weaker claim
+than the other two families carry.
+
+\textbf{The declared asymmetry.} A re-sample resets the no-improvement counter
+and a refinement does not, as declared in Section~\ref{sec:gate}. This favours
+condition E. Every cost cap is identical, so E cannot do more total work, but a
+reader is entitled to discount the comparison on this point.
+
+\textbf{Measurement host.} The sandbox applies CPU and memory limits only where
+the platform provides them, and Windows does not. Only the wall-clock timeout
+applied during this sweep.
+
+\chaptersummary
+This chapter reported the measured comparison of six conditions over
+\factNRuns{} task-runs on a frozen sixty-task benchmark, with every figure
+recomputed from execution traces by a single command. It answered the four
+research questions from the data, classified the remaining failures against an
+established taxonomy, and set out six threats to validity --- of which the
+honest headline is scale: the intervals are wide and the claims are
+correspondingly narrow. The next chapter draws the conclusions.

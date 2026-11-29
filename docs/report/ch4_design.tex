@@ -1,0 +1,478 @@
+\chapter{System Design}
+
+This chapter presents the design: the architecture and its modules, the bounded
+loop and the budget governor that makes conditions comparable, the signal gate
+that is this project's contribution, the trace data model, and the experimental
+protocol under which everything is measured.
+
+\section{Design Approach}
+
+The approach is \textbf{function-oriented}, forced by the subject matter: an
+agent here is a role prompt, one model call and a typed parse --- a function,
+not an object. A class hierarchy would have distributed the decision policy
+across several files and made it harder to argue that conditions B and E differ
+in exactly one respect.
+
+One rule governs everything else: \textbf{the conditions are configurations of
+one engine, never separate implementations}. If B and E were different code
+paths, a measured difference between them could be a difference in their
+defects. They are the same \code{while} loop with a different decision
+policy.
+
+\section{Architecture and Module Structure}
+
+Figure~\ref{fig:arch} shows the layering. Dependencies point downward; nothing
+in the orchestration layer knows that a web interface exists, which is why the
+interface can attach to the same loop the batch runner drives.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=4mm]
+  \node[extbox,minimum width=34mm] (web) {\code{web/} \\ FastAPI, SSE, browser client};
+  \node[extbox,right=4mm of web,minimum width=34mm] (bench) {\code{bench/} \\ runner, metrics, stats};
+  \node[sysbox,below=7mm of $(web.south east)!0.5!(bench.south west)$,minimum width=72mm]
+        (orch) {\code{orchestrator/} \\ loop.py $\cdot$ planner.py $\cdot$ gate.py $\cdot$ baselines.py};
+  \node[sysbox,below=7mm of orch,minimum width=34mm,xshift=-19mm] (agents)
+        {\code{agents/} \\ role library};
+  \node[okbox,below=7mm of orch,minimum width=34mm,xshift=19mm] (val)
+        {\code{validators/} + \code{sandbox/} \\ execution, no model};
+  \node[sysbox,below=7mm of $(agents.south east)!0.5!(val.south west)$,minimum width=72mm]
+        (core) {\code{core/} \quad schemas.py (frozen contracts) $\cdot$ state.py (budget, trace)};
+  \node[sysbox,below=6mm of core,minimum width=34mm,xshift=-19mm] (llm)
+        {\code{llm/} \\ router, cache, provider};
+  \node[extbox,below=6mm of core,minimum width=34mm,xshift=19mm] (api)
+        {Gemini API \\ \scriptsize external};
+
+  \draw[sysflow] (web) -- (orch); \draw[sysflow] (bench) -- (orch);
+  \draw[sysflow] (orch) -- (agents); \draw[sysflow] (orch) -- (val);
+  \draw[sysflow] (agents) -- (core); \draw[sysflow] (val) -- (core);
+  \draw[sysflow] (core) -- (llm); \draw[flow] (llm) -- (api);
+\end{tikzpicture}
+\caption{Module architecture. Validation is drawn apart because it contains no
+language model at all: for code and SQL it executes the candidate.}
+\label{fig:arch}
+\end{figure}
+
+Table~\ref{tab:modules} lists each module and what it is responsible for.
+
+\begin{table}[htbp]
+\centering
+\caption{Modules and responsibilities.}
+\label{tab:modules}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.4cm}
+                              >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Module} & \textbf{Responsibility}\\
+\midrule
+\code{core\slash schemas.py} & Frozen types shared by all three workstreams: Task,
+Solution, Critique, Verdict, WorkflowSpec, Action.\\
+\code{core\slash state.py} & Run state, budget enforcement, cycle detection, the
+trace, and the flat record written to JSONL.\\
+\code{llm\slash router.py} & Cache lookup, rotation across keys, retirement of a
+spent key, request pacing, and charging every call to the budget.\\
+\code{llm\slash gemini.py} & REST provider; classifies a 429 as a per-minute limit
+or a spent daily quota.\\
+\code{agents\slash roles.py} & The fixed role library: generator, repair, critic.\\
+\code{agents\slash test\_designer.py} & Derives executable tests for a task supplied
+at runtime; declines what it cannot verify.\\
+\code{orchestrator\slash loop.py} & The bounded generate--validate--decide loop and
+the decision policy.\\
+\code{orchestrator\slash planner.py} & Condition D: one model call emitting a
+workflow specification.\\
+\code{orchestrator\slash gate.py} & Condition E: the signal gate
+(Section~\ref{sec:gate}).\\
+\code{orchestrator\slash baselines.py} & Condition A+: the budget-matched single
+agent.\\
+\code{validators\slash python\_exec.py} & Executes code against its tests; graded
+score; names the failing check.\\
+\code{validators\slash sql\_exec.py} & Executes candidate and reference queries;
+compares result sets.\\
+\code{validators\slash answer\_match.py} & Normalises and compares a final answer.\\
+\code{sandbox\slash runner.py} & Isolated subprocess execution with a restricted
+environment and a timeout.\\
+\code{bench\slash } & Dataset loading, the resumable sweep runner, metrics,
+statistics and failure classification.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{The Bounded Loop}
+
+Figure~\ref{fig:states} is the loop as a state machine. The mentor's
+description --- solve, test, solve again with the feedback, repeat until
+correct --- is the cycle through \textsf{Generate}, \textsf{Validate} and
+\textsf{Decide}. Everything else on the diagram exists because ``until
+correct'' does not terminate on a task the model cannot solve.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=10mm]
+  \node[sysbox,minimum width=20mm] (plan) {Plan};
+  \node[sysbox,right=12mm of plan,minimum width=22mm] (gen) {Generate};
+  \node[okbox,right=12mm of gen,minimum width=22mm] (val) {Validate};
+  \node[sysbox,right=12mm of val,minimum width=20mm] (dec) {Decide};
+  \node[okbox,above=9mm of dec,minimum width=24mm] (acc) {Accepted};
+  \node[extbox,below=9mm of dec,minimum width=24mm] (stop) {Stopped\\\scriptsize reason recorded};
+
+  \draw[sysflow] (plan) -- (gen);
+  \draw[sysflow] (gen) -- (val);
+  \draw[sysflow] (val) -- (dec);
+  \draw[sysflow] (dec) -- node[dlabel,right]{pass} (acc);
+  \draw[sysflow] (dec) -- node[dlabel,right]{budget, convergence,\\[-2pt]repeat} (stop);
+  \draw[sysflow] (dec.north west) .. controls +(-1.1,1.5) and +(0.9,1.5) ..
+        node[dlabel,above]{refine: feedback returned} (gen.north east);
+  \draw[sysflow] (dec.south west) .. controls +(-1.1,-1.6) and +(0.9,-1.6) ..
+        node[dlabel,below]{re-sample: feedback discarded} (gen.south east);
+\end{tikzpicture}
+\caption{The bounded loop. Two distinct edges return to \textsf{Generate}:
+refinement carries the validator's feedback, re-sampling deliberately discards
+it and draws an independent attempt. Choosing between them is the subject of
+Section~\ref{sec:gate}.}
+\label{fig:states}
+\end{figure}
+
+\section{The Budget Governor}
+
+Every model call is metered in one place, and that single fact is what makes
+the comparison possible. The governor records prompt and completion tokens,
+call count and cached calls, and enforces six independent stop conditions:
+maximum iterations, calls, tokens and wall-clock time, no score improvement for
+a set number of iterations, and a repeated identical output.
+
+Cached responses still count as calls. A cached run costs no money, but the
+\emph{experiment} conceptually consumed those tokens, and reporting otherwise
+would make a rehearsed demonstration look cheaper than the measurement it
+stands for. Both figures are shown.
+
+\section{Signal-Gated Refinement}
+\label{sec:gate}
+
+This section describes the mechanism that is this project's contribution.
+
+\subsection{The Idea}
+
+Conditions B and C refine unconditionally after a failure. Condition A+
+re-samples unconditionally. Neither looks at \emph{what the validator just
+said}. But the two findings in Chapter~2 jointly imply that the choice should
+depend on exactly that: refinement needs real external feedback to work at all
+\cite{huang2024selfcorrect}, and where it is absent, independent sampling at
+equal budget is strong \cite{tran2025compute}. The policy neither paper states
+is: \emph{refine while the feedback is informative, re-sample when it is not.}
+
+\subsection{Measuring Informativeness}
+
+Informativeness is computed from two quantities, both already present in the
+run state, and combined as a product:
+\[
+  I \;=\; \ell \times r,
+  \qquad
+  r \;=\; \max(\textit{movement},\ \textit{novelty}),
+  \qquad
+  I \in [0,1].
+\]
+
+\textbf{Localisation} $\ell$ asks whether the verdict can be acted on: does it
+identify \emph{which} unit failed? Each validator declares its own value,
+because only the validator knows what kind of signal it produced.
+Table~\ref{tab:localisation} gives the ladder. A language-model critique scores
+zero whatever it claims about itself --- an unreliable opinion is not
+actionable feedback, which is Huang \emph{et al.}'s point expressed in code.
+
+\begin{table}[htbp]
+\centering
+\caption{The localisation ladder. These values are the independent variable in
+RQ2 and are declared by the validators themselves.}
+\label{tab:localisation}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.0cm}
+                              >{\centering\arraybackslash}p{1.6cm}
+                              >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Validator} & \textbf{$\ell$} & \textbf{What the verdict tells the solver}\\
+\midrule
+Executed unit tests & 1.0 & which named check failed, and its traceback\\
+SQL engine error    & 0.8 & the offending token, named by SQLite\\
+SQL result mismatch & 0.5 & that the rows are wrong, and how they differ ---
+                            nothing about the query\\
+Execution timeout   & 0.3 & that the program hangs, but not where\\
+Answer match        & 0.0 & only that the answer is wrong\\
+Language-model critic & 0.0 & an opinion, excluded by construction\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Recency} $r$ asks whether acting on the feedback is still changing
+anything. \emph{Movement} is $1$ when the score improved and decays towards
+zero as attempts stop improving; \emph{novelty} is $1$ unless this exact
+feedback text has been seen before in this run. Either suffices, so they are
+combined with a maximum.
+
+\textbf{Why a product and not a sum.} A sum would let strong localisation alone
+keep a stalled trajectory alive --- precisely the situation the policy exists
+to escape, and MAST's most common failure mode \cite{cemri2025mast}. It would
+equally let novel-but-unactionable feedback, a different wrong number every
+time, look informative. Refinement needs feedback that can be acted on
+\emph{and} evidence that acting on it is doing something. Lose either factor
+and $I = 0$.
+
+\subsection{The Policy and Its Endpoints}
+
+The loop refines when $I \ge \tau$ and re-samples otherwise, where a re-sample
+discards the feedback and draws an independent attempt at non-zero temperature
+with a well-separated seed. Figure~\ref{fig:gate} shows the decision.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=7mm]
+  \node[okbox,minimum width=26mm] (v) {Verdict\\\scriptsize failed};
+  \node[sysbox,right=10mm of v,minimum width=25mm] (loc) {$\ell$ \\ \scriptsize localisation};
+  \node[sysbox,below=5mm of loc,minimum width=25mm] (rec) {$r$ \\ \scriptsize recency};
+  \node[sysbox,right=10mm of $(loc)!0.5!(rec)$,minimum width=22mm] (mul) {$I=\ell\times r$};
+  \node[sysbox,right=10mm of mul,minimum width=22mm] (cmp) {$I \ge \tau$ ?};
+  \node[okbox,above right=1mm and 11mm of cmp,minimum width=30mm] (ref) {Refine\\\scriptsize feedback returned};
+  \node[extbox,below right=1mm and 11mm of cmp,minimum width=30mm] (sam) {Re-sample\\\scriptsize independent draw};
+
+  \draw[sysflow] (v) -- (loc); \draw[sysflow] (v) -- (rec);
+  \draw[sysflow] (loc) -- (mul); \draw[sysflow] (rec) -- (mul);
+  \draw[sysflow] (mul) -- (cmp);
+  \draw[sysflow] (cmp) -- node[dlabel,above left]{yes} (ref);
+  \draw[sysflow] (cmp) -- node[dlabel,below left]{no} (sam);
+\end{tikzpicture}
+\caption{The signal gate. Both inputs are read from the run state, so the gate
+adds no model call of its own.}
+\label{fig:gate}
+\end{figure}
+
+The threshold's two degenerate settings are not new conditions. Since
+$I \in [0,1]$:
+
+\begin{itemize}
+  \item $\tau = 0$ --- the gate never declines, so every failure is refined.
+        This \emph{is} condition B.
+  \item $\tau > 1$ --- the gate never accepts, so every failure draws an
+        independent sample. This \emph{is} condition A+.
+\end{itemize}
+
+Condition E therefore interpolates between two published positions, per
+iteration and per task, and the endpoints of the $\tau$ ablation are already
+measured by the main sweep at no extra cost. The default
+$\tau = 0.35$ was fixed before the sweep from the ladder in
+Table~\ref{tab:localisation} alone --- it lies below the SQL rung and above the
+maths rung --- and was not tuned afterwards; Section~6.5 reports the curve
+rather than a best point.
+
+\subsection{One Deliberate Asymmetry, Declared}
+
+A re-sample resets the no-improvement counter; refinement does not. The counter
+exists to detect a \emph{refinement trajectory} that has converged, and an
+independent draw is not part of that trajectory. Every cap that governs cost
+--- iterations, calls, tokens, wall-clock --- is left untouched, so condition E
+cannot perform more total work than B, C or D. This asymmetry is declared here
+because it is a decision that favours the condition we are proposing, and a
+reader is entitled to discount it.
+
+\section{Data Model}
+
+There is no database. The unit of storage is one JSON object per task-run,
+appended to a file (Figure~\ref{fig:datamodel}), because a trace file can be
+copied, hashed and recomputed from by anyone.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=8mm]
+  \node[sysbox,text width=42mm,align=left] (run)
+    {\textbf{RunRecord} (one JSON line)\\[2pt]
+     \scriptsize task\_id, family, verifier\_strength\\
+     \scriptsize condition, seed, passed, best\_score\\
+     \scriptsize iterations, resamples, llm\_calls\\
+     \scriptsize cached\_calls, prompt/completion tokens\\
+     \scriptsize wall\_seconds, roles\_used, stop\_reason\\
+     \scriptsize final\_content, trace[\,]};
+  \node[sysbox,right=14mm of run,text width=38mm,align=left] (ev)
+    {\textbf{TraceEvent}\\[2pt]
+     \scriptsize ts, iteration\\
+     \scriptsize kind: plan $|$ generate $|$ validate $|$\\
+     \scriptsize \quad gate $|$ decide $|$ stop $|$ error\\
+     \scriptsize role, summary, data\{\}};
+  \node[extbox,below=9mm of run,text width=42mm,align=left] (task)
+    {\textbf{Task} (frozen benchmark)\\[2pt]
+     \scriptsize task\_id, family, prompt\\
+     \scriptsize tests + entry\_point \quad(code)\\
+     \scriptsize gold\_sql + db\_path + schema \quad(sql)\\
+     \scriptsize gold\_answer \quad(math)\\
+     \scriptsize meta\{stratum, difficulty\_signal\}};
+  \node[okbox,below=9mm of ev,text width=38mm,align=left] (verd)
+    {\textbf{Verdict}\\[2pt]
+     \scriptsize passed, score $\in[0,1]$, detail\\
+     \scriptsize validator, is\_objective\\
+     \scriptsize evidence\{localisation, \ldots\}};
+
+  \draw[sysflow] (run) -- node[dlabel,above]{1 : n} (ev);
+  \draw[flow] (task) -- node[dlabel,left]{run on} (run);
+  \draw[sysflow] (verd) -- node[dlabel,right]{recorded in} (ev);
+\end{tikzpicture}
+\caption{Trace data model. \code{evidence.localisation} is the field the signal
+gate reads, which is why the validator rather than the orchestrator decides it.}
+\label{fig:datamodel}
+\end{figure}
+
+\section{Data Flow}
+
+Figure~\ref{fig:dfd} is the level-1 data-flow diagram for a single task-run.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=7mm]
+  \node[extbox,minimum width=20mm] (ds1) {Frozen\\benchmark};
+  \node[sysbox,right=11mm of ds1,minimum width=21mm] (p1) {1.0\\Plan};
+  \node[sysbox,right=11mm of p1,minimum width=21mm] (p2) {2.0\\Generate};
+  \node[okbox,right=11mm of p2,minimum width=21mm] (p3) {3.0\\Validate};
+  \node[sysbox,below=10mm of p3,minimum width=21mm] (p4) {4.0\\Gate};
+  \node[sysbox,left=11mm of p4,minimum width=21mm] (p5) {5.0\\Decide};
+  \node[extbox,left=11mm of p5,minimum width=21mm] (ds2) {Trace\\store};
+  \node[extbox,below=10mm of p2,minimum width=23mm] (sandbox) {Sandbox\\\scriptsize subprocess};
+  \node[extbox,above=9mm of p2,minimum width=21mm] (model) {Model API};
+
+  \draw[flow] (ds1) -- node[dlabel,above]{task} (p1);
+  \draw[sysflow] (p1) -- node[dlabel,above]{spec} (p2);
+  \draw[sysflow] (p2) -- node[dlabel,above]{candidate} (p3);
+  \draw[flow] (p2) -- node[dlabel,right]{prompt} (model);
+  \draw[flow] (p3) -- node[dlabel,right]{program} (sandbox);
+  \draw[flow] (sandbox) -- node[dlabel,below]{results} (p3);
+  \draw[sysflow] (p3) -- node[dlabel,right]{verdict} (p4);
+  \draw[sysflow] (p4) -- node[dlabel,above]{$I$ vs $\tau$} (p5);
+  \draw[sysflow] (p5) -- node[dlabel,above]{events} (ds2);
+  \draw[sysflow] (p5.north) .. controls +(0,1.4) and +(0,-1.4) ..
+        node[dlabel,left]{feedback or fresh draw} (p2.south);
+\end{tikzpicture}
+\caption{Level-1 data-flow diagram for one task-run. Process 4.0 exists only
+for condition E; for the other conditions, 3.0 feeds 5.0 directly.}
+\label{fig:dfd}
+\end{figure}
+
+\section{Experimental Design}
+\label{sec:conditions}
+
+\subsection{The Six Conditions}
+
+Table~\ref{tab:conditions} defines them. All six share one engine.
+
+\begin{table}[htbp]
+\centering
+\caption{The six experimental conditions. Only E is ours; A to D reproduce
+positions already in the literature.}
+\label{tab:conditions}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\centering\arraybackslash}p{1.1cm}
+                              >{\raggedright\arraybackslash}p{4.0cm}
+                              >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Cond.} & \textbf{Configuration} & \textbf{What it represents}\\
+\midrule
+A  & generator, 1 iteration & the floor: one model call, no refinement\\
+A+ & generator sampled to D's token budget, majority vote & the
+     compute-matched single agent \cite{tran2025compute} --- the control the
+     literature omits\\
+B  & generator $\leftrightarrow$ tool validator, 5 iterations & unconditional
+     refinement \cite{madaan2023selfrefine}\\
+C  & generator $\rightarrow$ critic $\rightarrow$ repair & a fixed
+     role-specialised pipeline \cite{qian2023chatdev}\\
+D  & planner selects roles and iteration ceiling per task & adaptive
+     orchestration \cite{survey2026workflow}\\
+E  & as B, but each failure gated on $I \ge \tau$ & \textbf{signal-gated
+     refinement (this work)}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Two safeguards keep the comparison honest. Condition A+ is matched
+\emph{per task} to what D actually spent on that same task, not to a global
+average, so an easy task D solved in one iteration does not hand A+ the budget
+of a hard one. And A+ never sees the validator while choosing: it draws its
+samples, votes, fixes its answer, and only then is scored. Were it allowed to
+test candidates and keep the best, it would be a refinement loop and the
+comparison would be rigged in its favour.
+
+\subsection{The Benchmark}
+
+ARBITER-60 holds sixty tasks, twenty in each of three families chosen because
+their verifiers differ in strength. Each task carries a difficulty stratum
+derived from a property of its \emph{reference solution}, never from how any
+condition performed --- stratifying on measured difficulty would make the later
+comparison circular, since a condition's own success would have selected the
+tasks it is judged on. Table~\ref{tab:benchmark} records the construction.
+
+\begin{table}[htbp]
+\centering
+\caption{Construction of the ARBITER-60 benchmark. Sampling is seeded and the
+file is identified by a SHA-256 digest, so the sixty tasks can be rebuilt and
+checked.}
+\label{tab:benchmark}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{1.3cm}
+                              >{\raggedright\arraybackslash}p{3.1cm}
+                              >{\raggedright\arraybackslash}p{2.9cm}
+                              >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Family} & \textbf{Source} & \textbf{Verifier} & \textbf{Difficulty signal}\\
+\midrule
+code & MBPP+ (EvalPlus) \cite{liu2023evalplus,austin2021mbpp} &
+       executed unit tests, per-test partial credit &
+       syntax-tree node count of the reference solution\\
+sql  & Chinook \cite{chinook} with questions written for this study &
+       executed query, result-set match &
+       Spider's component-count rubric \cite{yu2018spider} applied to the
+       reference query\\
+math & GSM8K test split \cite{cobbe2021gsm8k} &
+       exact final-answer match &
+       number of annotated calculator steps in the reference solution\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Each family contributes seven easy, seven medium and six hard tasks, taken from
+tertiles of its difficulty signal.
+
+\textbf{A deviation from the synopsis, stated.} The synopsis named Spider for
+the SQL family. Spider's questions are published, but its databases ship as a
+large archive behind a web download that cannot be fetched by a script or
+committed to a repository, so a Spider-based family would not have been
+reproducible by a reader of this report. The SQL questions were therefore
+written by us against Chinook, a small sample database that downloads
+deterministically, and graded by Spider's own published hardness rubric rather
+than by our impression of difficulty. Every reference query is executed at
+build time and rejected if it errors, returns nothing, or is non-deterministic.
+
+\subsection{Protocol}
+
+Each of the sixty tasks is run under each condition at three random seeds.
+Condition D runs first because A+ must match its spend. Temperature is zero
+except where a condition requires independent draws. The sweep is resumable and
+appends one record per task-run. Analysis uses Wilson intervals
+\cite{wilson1927} for pass rates, percentile bootstrap intervals for token
+costs, the exact McNemar test \cite{mcnemar1947} for the paired condition
+comparisons, and Holm's correction \cite{holm1979} across the pre-declared set
+of comparisons listed in Section~6.4.
+
+\section{Interface Design}
+
+The interface makes the \emph{kind} of each piece of evidence legible rather
+than merely showing that work happened. An executed test result and a model's
+opinion are distinguished by an explicit label on the card --- not by colour
+alone, which would not carry the distinction for every reader --- and a
+critique accepting what execution rejected is marked as a false accept. The
+gate's card prints its arithmetic, $\ell \times r$ against $\tau$, so a viewer
+can check the decision rather than take it on trust. The page streams
+Server-Sent Events, so the first agent card appears in about a second instead
+of after the run. Screenshots appear in Section~6.8.
+
+\chaptersummary
+This chapter set out a function-oriented design in which all six conditions are
+configurations of a single bounded loop, metered by one budget governor. It
+specified the signal gate --- informativeness as localisation times recency,
+compared against a threshold whose degenerate settings coincide with two
+published baselines --- and declared the one asymmetry that favours it. It gave
+the trace data model, the data flow, the six conditions, and the construction
+of the frozen benchmark together with the one deviation from the synopsis. The
+next chapter describes how this was implemented and tested.

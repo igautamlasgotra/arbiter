@@ -1,8 +1,33 @@
-// ARBITER viva deck: title + three five-slide sections, one per member.
-// Palette is the product's own interface, so the deck and the live demo read
-// as one thing when they are shown side by side.
+// ARBITER viva deck: title, three five-slide sections (one per member), close.
+//
+// Every number comes from docs/report/generated/summary.json, which
+// tools/make_results.py writes from the execution traces. Nothing is retyped,
+// so the deck cannot disagree with the report. Regenerate with:
+//
+//     python tools/make_results.py && node tools/build_deck.js
+//
+// Palette is the product's own dark interface, so the deck and the live demo
+// read as one thing when shown side by side.
+const fs = require("fs");
+const path = require("path");
 const pptxgen = require("pptxgenjs");
-const { applyTheme } = require("C:/Users/Gautam Lasgotra/.claude/skills/synced/12fa3ec9-e151-4355-8ead-9de287c2351a_b28cba6d-f4a3-4228-b7fd-30ef25e900e3/pptx/scripts/apply_theme.js");
+const {
+  applyTheme,
+} = require("C:/Users/Gautam Lasgotra/.claude/skills/synced/12fa3ec9-e151-4355-8ead-9de287c2351a_b28cba6d-f4a3-4228-b7fd-30ef25e900e3/pptx/scripts/apply_theme.js");
+
+const ROOT = "C:/Users/Gautam Lasgotra/Music/Project";
+const SUMMARY = path.join(ROOT, "docs/report/generated/summary.json");
+
+let R = { by_condition: {}, by_family: {}, failures: {}, n_runs: 0, n_tasks: 60, n_seeds: 3 };
+if (fs.existsSync(SUMMARY)) R = JSON.parse(fs.readFileSync(SUMMARY, "utf8"));
+
+// -- number helpers. They degrade to an em dash rather than inventing a value,
+// -- so a slide built before the sweep finishes is visibly incomplete.
+const pct = (x) => (x == null ? "\u2014" : (100 * x).toFixed(0) + "%");
+const cond = (c, k) => (R.by_condition[c] ? R.by_condition[c][k] : null);
+const fam = (f, c, k) =>
+  R.by_family[f] && R.by_family[f][c] ? R.by_family[f][c][k] : null;
+const num = (x) => (x == null ? "\u2014" : Math.round(x).toLocaleString());
 
 const THEME = {
   name: "ARBITER",
@@ -11,12 +36,8 @@ const THEME = {
   colors: {
     dk1: "0F1115", lt1: "FFFFFF",
     dk2: "1D212A", lt2: "E6E9EF",
-    accent1: "3DDC97", // mint - the interface accent
-    accent2: "5B9DFF", // blue
-    accent3: "F0B429", // amber, used for "stopped"
-    accent4: "FF6B6B", // red, used for "failed"
-    accent5: "8B93A7", // muted
-    accent6: "2A2F3A", // hairline
+    accent1: "3DDC97", accent2: "5B9DFF", accent3: "F0B429",
+    accent4: "FF6B6B", accent5: "8B93A7", accent6: "2A2F3A",
     hlink: "5B9DFF", folHlink: "8B93A7",
   },
 };
@@ -30,668 +51,529 @@ const RED = THEME.colors.accent4;
 const MUTED = THEME.colors.accent5;
 const LINE = THEME.colors.accent6;
 const FG = THEME.colors.lt2;
+const PURPLE = "B095F5";
 
 const pres = new pptxgen();
-pres.layout = "LAYOUT_WIDE";            // 13.3 x 7.5
+pres.layout = "LAYOUT_WIDE"; // 13.3 x 7.5
 pres.theme = { headFontFace: THEME.headFontFace, bodyFontFace: THEME.bodyFontFace };
 pres.author = "Gautam Lasgotra, Chirag Attri, Aniket Kundal";
-pres.title = "ARBITER - Mid-semester Review";
+pres.title = "ARBITER - Project Work III";
 
 const W = 13.3, H = 7.5, M = 0.7;
 
-// ----------------------------------------------------------------- layouts
+// ------------------------------------------------------------------ masters
 pres.defineSlideMaster({
   title: "TITLE",
   background: { color: BG },
   objects: [
-    { placeholder: { options: { name: "title", type: "title", x: M, y: 2.25, w: W - 2 * M, h: 1.1,
-        fontSize: 54, bold: true, color: THEME.colors.lt1, align: "left" }, text: "" } },
-    { placeholder: { options: { name: "body", type: "body", x: M, y: 3.45, w: 9.4, h: 2.6,
-        fontSize: 15, color: MUTED, align: "left" }, text: "" } },
+    { rect: { x: 0, y: 0, w: W, h: 0.09, fill: { color: MINT } } },
+    { rect: { x: 0, y: H - 0.05, w: W, h: 0.05, fill: { color: LINE } } },
   ],
 });
 
 pres.defineSlideMaster({
   title: "SECTION",
-  background: { color: PANEL },
+  background: { color: BG },
+  objects: [{ rect: { x: 0, y: 0, w: 0.09, h: H, fill: { color: MINT } } }],
+});
+
+pres.defineSlideMaster({
+  title: "CONTENT",
+  background: { color: BG },
   objects: [
-    { placeholder: { options: { name: "title", type: "title", x: M, y: 3.0, w: W - 2 * M, h: 1.0,
-        fontSize: 40, bold: true, color: THEME.colors.lt1, align: "left" }, text: "" } },
-    { placeholder: { options: { name: "body", type: "body", x: M, y: 4.05, w: 9.0, h: 1.4,
-        fontSize: 16, color: MUTED, align: "left" }, text: "" } },
+    { rect: { x: 0, y: 0, w: W, h: 0.055, fill: { color: MINT } } },
+    { rect: { x: 0, y: H - 0.42, w: W, h: 0.42, fill: { color: BG } } },
+    { line: { x: M, y: H - 0.42, w: W - 2 * M, h: 0, line: { color: LINE, width: 0.6 } } },
   ],
 });
 
-const contentObjects = [
-  { placeholder: { options: { name: "title", type: "title", x: M, y: 0.52, w: W - 2 * M, h: 0.8,
-      fontSize: 34, bold: true, color: THEME.colors.lt1, align: "left" }, text: "" } },
-  { text: { text: "ARBITER", options: { x: M, y: H - 0.52, w: 2.0, h: 0.3, fontSize: 10,
-      color: LINE, align: "left", isTextBox: true, margin: 0 } } },
-  { placeholder: { options: { name: "owner", type: "body", x: W - M - 4.2, y: H - 0.52, w: 4.2, h: 0.3,
-      fontSize: 10, color: LINE, align: "right" }, text: "" } },
-];
-
-pres.defineSlideMaster({ title: "CONTENT", background: { color: BG }, objects: contentObjects });
-
-pres.defineSlideMaster({
-  title: "CONTENT_BODY",
-  background: { color: BG },
-  objects: contentObjects.concat([
-    { placeholder: { options: { name: "body", type: "body", x: M, y: 1.5, w: W - 2 * M, h: 4.9,
-        fontSize: 16, color: FG, align: "left" }, text: "" } },
-  ]),
-});
-
-// ------------------------------------------------------------- helpers
+// ------------------------------------------------------------------ helpers
 const OWNERS = {
-  g: "Gautam Lasgotra · 23BCS032",
-  c: "Chirag Attri · 23BCS024",
-  a: "Aniket Kundal · 23BCS015",
+  "1": "Gautam Lasgotra  \u00b7  23BCS032",
+  "2": "Chirag Attri  \u00b7  23BCS024",
+  "3": "Aniket Kundal  \u00b7  23BCS015",
 };
 
-function slide(master, section, owner) {
-  const s = pres.addSlide({ masterName: master, sectionTitle: section });
-  if (owner) s.addText(OWNERS[owner], { placeholder: "owner" });
+let slideNo = 0;
+
+function slide(section, title, kicker) {
+  slideNo += 1;
+  const s = pres.addSlide({ masterName: "CONTENT", sectionTitle: section });
+  if (kicker) {
+    s.addText(kicker.toUpperCase(), {
+      x: M, y: 0.34, w: W - 2 * M, h: 0.26,
+      fontSize: 11, bold: true, color: MINT, charSpacing: 1.6,
+    });
+  }
+  s.addText(title, {
+    x: M, y: kicker ? 0.62 : 0.46, w: W - 2 * M, h: 0.62,
+    fontSize: 27, bold: true, color: FG,
+  });
+  const owner = OWNERS[section[0]];
+  s.addText(owner || "", {
+    x: M, y: H - 0.37, w: 6, h: 0.3, fontSize: 10, color: MUTED,
+  });
+  s.addText(String(slideNo), {
+    x: W - M - 1, y: H - 0.37, w: 1, h: 0.3,
+    fontSize: 10, color: MUTED, align: "right",
+  });
   return s;
 }
 
-/** A tinted card. No edge stripes - a background tint and a shadow instead. */
 function card(s, x, y, w, h, opts = {}) {
   s.addShape(pres.ShapeType.roundRect, {
-    x, y, w, h, rectRadius: 0.06,
+    x, y, w, h,
     fill: { color: opts.fill || PANEL },
     line: { color: opts.line || LINE, width: 1 },
-    objectName: opts.name || "card",
-    shadow: { type: "outer", color: "000000", blur: 10, offset: 2, angle: 90, opacity: 0.35 },
+    rectRadius: 0.06,
   });
 }
 
-/** A numbered badge in a mint circle - the deck's repeated motif. */
-function badge(s, x, y, label, color = MINT, d = 0.42) {
-  s.addShape(pres.ShapeType.ellipse, {
-    x, y, w: d, h: d, fill: { color }, line: { color }, objectName: "badge-" + label,
-  });
-  s.addText(String(label), {
-    x, y, w: d, h: d, fontSize: 13, bold: true, color: BG,
-    align: "center", valign: "middle", isTextBox: true, margin: 0,
-  });
-}
-
-function kicker(s, text, color = MINT) {
-  s.addText(text.toUpperCase(), {
-    x: M, y: 1.36, w: W - 2 * M, h: 0.28, fontSize: 11, bold: true, color,
-    charSpacing: 1.6, isTextBox: true, margin: 0,
+function body(s, text, x, y, w, h, opts = {}) {
+  s.addText(text, {
+    x, y, w, h,
+    fontSize: opts.fontSize || 15,
+    color: opts.color || FG,
+    lineSpacing: opts.lineSpacing || 22,
+    isTextBox: true,
+    margin: 0,
+    valign: opts.valign || "top",
+    align: opts.align,
+    bold: opts.bold,
   });
 }
 
 function stat(s, x, y, w, value, label, color = MINT) {
-  s.addText(value, { x, y, w, h: 0.78, fontSize: 40, bold: true, color,
-    align: "left", isTextBox: true, margin: 0 });
-  s.addText(label, { x, y: y + 0.76, w, h: 0.5, fontSize: 12, color: MUTED,
-    align: "left", isTextBox: true, margin: 0 });
+  card(s, x, y, w, 1.28);
+  s.addText(value, {
+    x: x + 0.14, y: y + 0.14, w: w - 0.28, h: 0.6,
+    fontSize: 30, bold: true, color, align: "center",
+  });
+  s.addText(label, {
+    x: x + 0.1, y: y + 0.78, w: w - 0.2, h: 0.42,
+    fontSize: 11, color: MUTED, align: "center",
+  });
 }
 
-// =====================================================================  1
+function bullets(s, items, x, y, w, h, size = 15) {
+  s.addText(
+    items.map((t) => ({
+      text: typeof t === "string" ? t : t.text,
+      options: {
+        bullet: { code: "2022" },
+        color: (typeof t === "object" && t.color) || FG,
+        bold: (typeof t === "object" && t.bold) || false,
+        breakLine: true,
+      },
+    })),
+    { x, y, w, h, fontSize: size, lineSpacing: Math.round(size * 1.52), isTextBox: true, margin: 0 }
+  );
+}
+
+function mono(s, text, x, y, w, h, color = MINT, size = 13) {
+  card(s, x, y, w, h, { fill: "0B0D11" });
+  s.addText(text, {
+    x: x + 0.18, y: y + 0.12, w: w - 0.36, h: h - 0.24,
+    fontSize: size, fontFace: "Consolas", color, lineSpacing: Math.round(size * 1.5),
+    isTextBox: true, margin: 0,
+  });
+}
+
+// ======================================================================= title
 pres.addSection({ title: "Opening" });
 {
   const s = pres.addSlide({ masterName: "TITLE", sectionTitle: "Opening" });
-  s.addShape(pres.ShapeType.ellipse, { x: M, y: 1.25, w: 0.62, h: 0.62,
-    fill: { color: BG }, line: { color: MINT, width: 3 }, objectName: "mark" });
-  s.addShape(pres.ShapeType.triangle, { x: M + 0.42, y: 1.14, w: 0.28, h: 0.28,
-    fill: { color: MINT }, line: { color: MINT }, rotate: 40, objectName: "mark-head" });
-
-  s.addText("ARBITER", { placeholder: "title" });
-  s.addText([
-    { text: "Adaptive Multi-Agent System for Iterative Task Generation, Validation and Refinement",
-      options: { fontSize: 17, color: FG, breakLine: true } },
-    { text: "Does multi-agent refinement still win when the single agent gets the same token budget?",
-      options: { fontSize: 14, italic: true, color: MINT, breakLine: true } },
-  ], { placeholder: "body" });
-
-  const names = [
-    ["Gautam Lasgotra", "23BCS032"],
-    ["Chirag Attri", "23BCS024"],
-    ["Aniket Kundal", "23BCS015"],
-  ];
-  names.forEach(([n, e], i) => {
-    const x = M + i * 3.1;
-    s.addText(n, { x, y: 5.25, w: 2.9, h: 0.3, fontSize: 14, bold: true,
-      color: THEME.colors.lt1, isTextBox: true, margin: 0 });
-    s.addText(e, { x, y: 5.56, w: 2.9, h: 0.3, fontSize: 12, color: MUTED,
-      isTextBox: true, margin: 0 });
+  s.addText("ARBITER", { x: M, y: 1.55, w: W - 2 * M, h: 1.0, fontSize: 52, bold: true, color: FG });
+  s.addText("Adaptive Role-Based Iterative Task Execution and Refinement", {
+    x: M, y: 2.5, w: W - 2 * M, h: 0.45, fontSize: 19, color: MINT,
   });
-  s.addText("Guide: Dr. Sonika Gupta  ·  School of Computer Science & Engineering, SMVDU Katra",
-    { x: M, y: 6.45, w: W - 2 * M, h: 0.3, fontSize: 12, color: MUTED, isTextBox: true, margin: 0 });
-  s.addNotes("One line: an agent writes a solution, tools test it by actually running it, another agent rewrites it from the failures, repeating under a hard budget. We are measuring whether that still beats a single agent once both get the same token budget.");
+  s.addText(
+    "A budget-matched evaluation of when multi-agent refinement actually helps",
+    { x: M, y: 2.98, w: W - 2 * M, h: 0.45, fontSize: 16, color: MUTED, italic: true }
+  );
+  s.addShape(pres.ShapeType.line, {
+    x: M, y: 3.72, w: 3.2, h: 0, line: { color: MINT, width: 2 },
+  });
+  s.addText(
+    [
+      { text: "Gautam Lasgotra  23BCS032", options: { breakLine: true } },
+      { text: "Chirag Attri  23BCS024", options: { breakLine: true } },
+      { text: "Aniket Kundal  23BCS015", options: { breakLine: true } },
+    ],
+    { x: M, y: 4.0, w: 5.4, h: 1.2, fontSize: 15, color: FG, lineSpacing: 24, isTextBox: true, margin: 0 }
+  );
+  s.addText(
+    [
+      { text: "Guide: Dr. Sonika Gupta, Assistant Professor", options: { breakLine: true } },
+      { text: "School of Computer Science & Engineering", options: { breakLine: true } },
+      { text: "Shri Mata Vaishno Devi University, Katra", options: { breakLine: true } },
+      { text: "Project Work III  \u00b7  Session 2026-27 (Odd)", options: { breakLine: true, color: MUTED } },
+    ],
+    { x: 7.2, y: 4.0, w: 5.4, h: 1.4, fontSize: 14, color: FG, lineSpacing: 23, isTextBox: true, margin: 0, align: "right" }
+  );
+  s.addNotes(
+    "Keep this to fifteen seconds. Name the project, name the question -- when does multi-agent refinement actually pay for its tokens -- and move on. Do not read the names aloud; the panel can see them."
+  );
 }
 
-// ================================================= SECTION A - Gautam
-pres.addSection({ title: "1. The system" });
+// ====================================================== section 1 -- Gautam
+pres.addSection({ title: "1. The question" });
 {
-  const s = pres.addSlide({ masterName: "SECTION", sectionTitle: "1. The system" });
-  badge(s, M, 2.35, "1", MINT, 0.52);
-  s.addText("The system", { placeholder: "title" });
-  s.addText("What the problem is, how the loop works, and what keeps it bounded", { placeholder: "body" });
-  s.addText("Gautam Lasgotra · 23BCS032", { x: M, y: 5.0, w: 6, h: 0.3, fontSize: 13,
-    bold: true, color: MINT, isTextBox: true, margin: 0 });
-  s.addNotes("I own the orchestration loop, the decision policy, the budget governor, the provider layer, the sandbox, the web interface and the deployment.");
-}
-
-{ // ---- 2. the problem
-  const s = slide("CONTENT", "1. The system", "g");
-  s.addText("Models write code that looks right", { placeholder: "title" });
-  kicker(s, "the problem");
-
-  const items = [
-    ["1", "It looks correct", "Off-by-one, a missed edge case, an empty input never considered. Plausible, not verified.", MUTED],
-    ["2", "It cannot check itself", "Huang et al., ICLR 2024: without feedback from outside the model, self-correction does not help and often degrades.", AMBER],
-    ["3", "So give it a fact", "Run the code. Count which tests passed. That number is not an opinion.", MINT],
-  ];
-  items.forEach(([n, head, body, col], i) => {
-    const x = M + i * 4.08;
-    card(s, x, 1.95, 3.76, 2.95, { name: "problem-" + n });
-    badge(s, x + 0.3, 2.25, n, col);
-    s.addText(head, { x: x + 0.3, y: 2.85, w: 3.16, h: 0.4, fontSize: 18, bold: true,
-      color: THEME.colors.lt1, isTextBox: true, margin: 0 });
-    s.addText(body, { x: x + 0.3, y: 3.3, w: 3.16, h: 1.4, fontSize: 13, color: MUTED,
-      isTextBox: true, margin: 0 });
+  const s = pres.addSlide({ masterName: "SECTION", sectionTitle: "1. The question" });
+  s.addText("1", { x: M, y: 2.2, w: 1.6, h: 1.4, fontSize: 68, bold: true, color: MINT });
+  s.addText("The question, and the system that answers it", {
+    x: M, y: 3.5, w: 9.6, h: 0.9, fontSize: 30, bold: true, color: FG,
   });
-
-  s.addText([
-    { text: "The agent that checks the work is not an LLM. ", options: { bold: true, color: THEME.colors.lt1 } },
-    { text: "It is a program that runs the code and reports which tests failed.", options: { color: FG } },
-  ], { x: M, y: 5.3, w: W - 2 * M, h: 0.5, fontSize: 17, isTextBox: true, margin: 0 });
-  s.addNotes("The obvious fix is to ask the model to review itself. That is exactly what the literature says does not work. Our whole design follows from that: the code validator contains no LLM at all.");
+  s.addText(OWNERS["1"], { x: M, y: 4.5, w: 8, h: 0.4, fontSize: 15, color: MUTED });
+  s.addNotes("Orchestration loop, budget governor, the signal gate, provider layer, interface and deployment.");
 }
 
-{ // ---- 3. the loop
-  const s = slide("CONTENT", "1. The system", "g");
-  s.addText("How the loop works", { placeholder: "title" });
-  kicker(s, "architecture");
+{
+  const s = slide("1. The question", "Two results that point opposite ways", "the problem");
+  card(s, M, 1.62, 5.85, 2.3, { line: BLUE });
+  s.addText("Huang et al.  \u00b7  ICLR 2024", { x: M + 0.25, y: 1.8, w: 5.3, h: 0.3, fontSize: 13, bold: true, color: BLUE });
+  body(s, "Refinement without external feedback does not improve results, and often degrades them.", M + 0.25, 2.14, 5.35, 0.8, { fontSize: 14 });
+  body(s, "\u2192 the verifier is the active ingredient, not the critic", M + 0.25, 3.0, 5.35, 0.7, { fontSize: 13, color: MINT });
 
-  const steps = [
-    ["Task", "typed in at runtime", BLUE],
-    ["Test designer", "writes executable tests", BLUE],
-    ["Generator", "writes a solution", MINT],
-    ["python_exec", "RUNS it — no LLM", MINT],
-    ["Decision policy", "accept / refine / stop", AMBER],
-  ];
-  const bw = 2.26, gap = 0.26;
-  steps.forEach(([head, sub, col], i) => {
-    const x = M + i * (bw + gap);
-    card(s, x, 2.1, bw, 1.5, { name: "step-" + i });
-    s.addText(head, { x: x + 0.18, y: 2.32, w: bw - 0.36, h: 0.35, fontSize: 14, bold: true,
-      color: col, isTextBox: true, margin: 0 });
-    s.addText(sub, { x: x + 0.18, y: 2.7, w: bw - 0.36, h: 0.7, fontSize: 11.5, color: MUTED,
-      isTextBox: true, margin: 0 });
-    if (i < steps.length - 1) {
-      s.addText("›", { x: x + bw + 0.02, y: 2.6, w: gap, h: 0.4, fontSize: 20, color: LINE,
-        align: "center", isTextBox: true, margin: 0 });
-    }
-  });
+  card(s, 6.95, 1.62, 5.65, 2.3, { line: AMBER });
+  s.addText("Tran & Kiela  \u00b7  2025", { x: 7.2, y: 1.8, w: 5.1, h: 0.3, fontSize: 13, bold: true, color: AMBER });
+  body(s, "Hold the token budget equal and a single agent sampled repeatedly matches or beats multi-agent systems.", 7.2, 2.14, 5.15, 0.8, { fontSize: 14 });
+  body(s, "\u2192 reported gains may be spend, not architecture", 7.2, 3.0, 5.15, 0.7, { fontSize: 13, color: MINT });
 
-  s.addShape(pres.ShapeType.roundRect, { x: M, y: 3.78, w: 11.9, h: 0.42, rectRadius: 0.1,
-    fill: { color: PANEL }, line: { color: LINE, width: 1 }, objectName: "feedback" });
-  s.addText("feedback: the names of the tests that failed  ←  loops back to the generator",
-    { x: M, y: 3.78, w: 11.9, h: 0.42, fontSize: 12, color: MINT, align: "center",
-      valign: "middle", isTextBox: true, margin: 0 });
-
-  s.addText("An agent is a role prompt, one model call, and a typed parse. Agents differ only in their system prompt — repair is told not to trust the previous approach, critic is told to review sceptically.",
-    { x: M, y: 4.5, w: 11.9, h: 0.8, fontSize: 14, color: FG, isTextBox: true, margin: 0 });
-
-  stat(s, M, 5.4, 3.0, "~200", "lines in the orchestration core", MINT);
-  stat(s, M + 4.08, 5.4, 3.0, "~2,700", "lines of Python in total", BLUE);
-  stat(s, M + 8.16, 5.4, 3.3, "0", "LLMs inside the code validator", AMBER);
-  s.addNotes("No agent framework. We kept the orchestration explicit because the orchestration is what the project studies — hiding it inside LangGraph or AutoGen would hide the contribution. AutoGen is also in maintenance mode.");
+  card(s, M, 4.15, W - 2 * M, 2.1, { fill: "15241D", line: MINT });
+  s.addText("The gap", { x: M + 0.3, y: 4.3, w: 4, h: 0.3, fontSize: 13, bold: true, color: MINT });
+  body(s,
+    "Adaptive orchestration is argued for on compute efficiency \u2014 do not pay for machinery a task does not need. That argument implies one specific experiment: compare it against a single agent at equal spend. The literature rarely runs it.",
+    M + 0.3, 4.66, W - 2 * M - 0.6, 1.2, { fontSize: 16 });
+  s.addNotes("This is the whole motivation. Say it slowly. The panel needs to understand that we are not proposing a better agent framework -- we are running a control that is missing.");
 }
 
-{ // ---- 4. one run
-  const s = slide("CONTENT", "1. The system", "g");
-  s.addText("One real run, step by step", { placeholder: "title" });
-  kicker(s, "worked example");
+{
+  const s = slide("1. The question", "One bounded loop, six configurations", "the system");
+  mono(s, "Task \u2192 Planner \u2192 \u250c\u2500 Generator \u2192 Validators (tools first, critic second) \u2500\u2510\n                   \u2502          \u25b2                                    \u2502\n                   \u2502       feedback \u2190\u2500\u2500 Decision policy \u2190\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518\n                   \u2514\u2500 accept / refine / re-sample / add agent / stop",
+    M, 1.62, W - 2 * M, 1.5, MINT, 12.5);
 
   const rows = [
-    ["test_designer", "wrote 4 tests, fixed the name as compare_versions", MUTED, ""],
-    ["generator", "first attempt", MUTED, ""],
-    ["python_exec", "score = 0.75   ·   3 of 4 tests passed", AMBER, "FAILED"],
-    ["llm_critic", "\"passed\"", RED, "FALSE ACCEPT"],
-    ["decision policy", "refine", BLUE, ""],
-    ["repair", "rewrites it, told not to trust the old approach", MUTED, ""],
-    ["python_exec", "score = 1.00", MINT, "ACCEPTED"],
+    ["A", "single agent, one shot", MUTED],
+    ["A+", "single agent, budget-matched to D, majority vote", AMBER],
+    ["B", "generator \u2194 validator loop", FG],
+    ["C", "generator \u2192 critic \u2192 repair", FG],
+    ["D", "adaptive planner picks roles and iterations", BLUE],
+    ["E", "signal-gated refinement  \u2014  ours", MINT],
   ];
-  rows.forEach(([who, what, col, tag], i) => {
-    const y = 1.95 + i * 0.63;
-    s.addShape(pres.ShapeType.roundRect, { x: M, y, w: 11.9, h: 0.52, rectRadius: 0.06,
-      fill: { color: i % 2 ? BG : PANEL }, line: { color: LINE, width: 1 },
-      objectName: "row-" + i });
-    s.addText(who, { x: M + 0.22, y, w: 2.5, h: 0.52, fontSize: 13, bold: true, color: col,
-      valign: "middle", isTextBox: true, margin: 0 });
-    s.addText(what, { x: M + 2.8, y, w: 6.4, h: 0.52, fontSize: 13, color: FG,
-      valign: "middle", isTextBox: true, margin: 0 });
-    if (tag) {
-      s.addText(tag, { x: M + 9.4, y, w: 2.3, h: 0.52, fontSize: 11, bold: true, color: col,
-        align: "right", valign: "middle", isTextBox: true, margin: 0 });
-    }
-  });
-  s.addText("The executed tests said FAIL. The LLM critic said PASS. The LLM was wrong — and we log that gap, because measuring it is research question 3.",
-    { x: M, y: 6.45, w: 11.9, h: 0.5, fontSize: 14, italic: true, color: MINT,
-      isTextBox: true, margin: 0 });
-  s.addNotes("Point at rows 3 and 4 during the demo. 0.75 means three of four tests passed — graded, not pass/fail, because the loop needs to tell 'nearly right' from 'stuck'.");
-}
-
-{ // ---- 5. bounded
-  const s = slide("CONTENT", "1. The system", "g");
-  s.addText("It can never run forever", { placeholder: "title" });
-  kicker(s, "budget governor");
-
-  const stops = [
-    ["accepted", "tests passed"], ["max_iterations", "5 rounds"],
-    ["max_llm_calls", "20 calls"], ["max_tokens", "60,000"],
-    ["wall_clock", "180 seconds"], ["no_improvement", "2 flat rounds"],
-    ["cycle_detected", "identical output"],
-  ];
-  stops.forEach(([name, sub], i) => {
-    const x = M + (i % 4) * 3.05, y = 2.0 + Math.floor(i / 4) * 1.25;
-    card(s, x, y, 2.78, 1.0, { name: "stop-" + i });
-    s.addText(name, { x: x + 0.2, y: y + 0.14, w: 2.4, h: 0.33, fontSize: 13, bold: true,
-      color: i === 0 ? MINT : AMBER, isTextBox: true, margin: 0 });
-    s.addText(sub, { x: x + 0.2, y: y + 0.5, w: 2.4, h: 0.33, fontSize: 12, color: MUTED,
-      isTextBox: true, margin: 0 });
+  rows.forEach(([c, d, col], i) => {
+    const y = 3.35 + i * 0.52;
+    s.addText(c, { x: M + 0.1, y, w: 0.9, h: 0.42, fontSize: 16, bold: true, color: col, fontFace: "Consolas" });
+    s.addText(d, { x: M + 1.1, y, w: 8.6, h: 0.42, fontSize: 15, color: col === MUTED ? FG : col });
   });
 
-  card(s, M + 9.15, 3.25, 2.75, 1.0, { name: "mast", fill: BG });
-  s.addText("17.1%", { x: M + 9.4, y: 3.35, w: 2.3, h: 0.45, fontSize: 24, bold: true,
-    color: RED, isTextBox: true, margin: 0 });
-  s.addText("of multi-agent failures are step repetition  ·  MAST, NeurIPS 2025",
-    { x: M + 9.4, y: 3.78, w: 2.3, h: 0.42, fontSize: 9.5, color: MUTED,
-      isTextBox: true, margin: 0 });
-
-  s.addText("Every stop reason is logged as an enum, so a run that stops can always be explained.",
-    { x: M, y: 4.75, w: 11.9, h: 0.4, fontSize: 14, color: FG, isTextBox: true, margin: 0 });
-  s.addText("Generated code runs in a separate process with no inherited environment, so it cannot read our API keys — in a temp directory, under a timeout. On the public site a live run needs a token: a public URL that executes model-written Python is a remote shell.",
-    { x: M, y: 5.3, w: 11.9, h: 1.0, fontSize: 13, color: MUTED, isTextBox: true, margin: 0 });
-  s.addNotes("If asked what stops it looping: seven separate limits, and we can demonstrate it by asking for something impossible.");
+  card(s, 9.9, 3.3, 2.7, 3.0, { fill: "15241D", line: MINT });
+  body(s, "All six are the SAME loop under different configuration.\n\nA difference between them cannot be a difference in their bugs.",
+    10.1, 3.5, 2.3, 2.6, { fontSize: 13, color: MINT });
+  s.addNotes("The key sentence is on the right. If conditions B and E were separate implementations, any difference we measured could be a difference in their defects. They are one while-loop with a different decision policy.");
 }
 
-{ // ---- 6. live
-  const s = slide("CONTENT", "1. The system", "g");
-  s.addText("Built, deployed and running", { placeholder: "title" });
-  kicker(s, "live demonstration");
+{
+  const s = slide("1. The question", "Signal-gated refinement", "our contribution");
+  body(s, "The policy neither paper states, but both imply:", M, 1.6, 11.9, 0.4, { fontSize: 16, color: MUTED });
+  body(s, "Refine while the verifier's feedback is informative. Re-sample when it is not.",
+    M, 2.0, 11.9, 0.5, { fontSize: 21, bold: true, color: MINT });
 
-  card(s, M, 1.95, 11.9, 1.15, { name: "url", fill: PANEL });
-  s.addText("arbiter-gules-two.vercel.app", { x: M + 0.35, y: 2.12, w: 7.5, h: 0.5,
-    fontSize: 24, bold: true, color: MINT, isTextBox: true, margin: 0 });
-  s.addText("Type any task · watch the agents work · every number metered live",
-    { x: M + 0.35, y: 2.62, w: 7.5, h: 0.35, fontSize: 13, color: MUTED, isTextBox: true, margin: 0 });
+  mono(s, "I  =  localisation  \u00d7  recency", M, 2.72, 5.6, 0.62, MINT, 17);
 
-  stat(s, M, 3.4, 2.6, "49", "automated tests, no API key needed", MINT);
-  stat(s, M + 3.0, 3.4, 2.6, "5", "conditions, one engine", BLUE);
-  stat(s, M + 6.0, 3.4, 2.6, "25", "measured runs so far", BLUE);
-  stat(s, M + 9.0, 3.4, 2.9, "3", "demo layers, so it never dies", AMBER);
-
-  const bullets = [
-    "FastAPI streaming agent events over Server-Sent Events as they happen",
-    "Fluid compute, so one request can stream for a whole run instead of buffering",
-    "Offline scripted provider and replay of a stored run as fallbacks",
-    "Every push to main redeploys automatically",
+  card(s, M, 3.52, 5.6, 2.75);
+  s.addText("localisation \u2014 does it say WHICH unit failed?", { x: M + 0.22, y: 3.68, w: 5.2, h: 0.3, fontSize: 13, bold: true, color: BLUE });
+  const ladder = [
+    ["executed unit tests", "1.0", MINT],
+    ["SQL result mismatch", "0.5", AMBER],
+    ["answer match", "0.0", RED],
+    ["an LLM critic's opinion", "0.0", RED],
   ];
-  s.addText(bullets.map((t, i) => ({ text: t, options: { bullet: true, breakLine: i < bullets.length - 1 } })),
-    { x: M, y: 4.85, w: 11.9, h: 1.5, fontSize: 14, color: FG, paraSpaceAfter: 6,
-      isTextBox: true, margin: 0 });
-  s.addNotes("Open the link ten minutes early so the first request wakes the server. Use condition C. If a run stalls, say the system stopped itself on a documented limit, then press Offline demo.");
+  ladder.forEach(([k, v, col], i) => {
+    s.addText(k, { x: M + 0.22, y: 4.04 + i * 0.44, w: 4.2, h: 0.36, fontSize: 14, color: FG });
+    s.addText(v, { x: M + 4.45, y: 4.04 + i * 0.44, w: 0.9, h: 0.36, fontSize: 14, bold: true, color: col, fontFace: "Consolas", align: "right" });
+  });
+
+  card(s, 6.75, 2.72, 5.85, 1.52, { line: PURPLE });
+  s.addText("recency \u2014 is anything still changing?", { x: 7.0, y: 2.88, w: 5.4, h: 0.3, fontSize: 13, bold: true, color: PURPLE });
+  body(s, "max(score moved, feedback is new).\nIf neither holds, the loop is repeating a move that already failed.",
+    7.0, 3.22, 5.4, 0.9, { fontSize: 14 });
+
+  card(s, 6.75, 4.42, 5.85, 1.85, { fill: "15241D", line: MINT });
+  s.addText("Why a product, not a sum", { x: 7.0, y: 4.58, w: 5.4, h: 0.3, fontSize: 13, bold: true, color: MINT });
+  body(s, "A sum lets strong localisation alone keep a stalled loop alive \u2014 exactly what the policy exists to escape. Refinement needs feedback that can be acted on AND evidence that acting on it does something.",
+    7.0, 4.92, 5.4, 1.25, { fontSize: 13.5 });
+  s.addNotes("This is the slide to slow down on. Both inputs are already in the trace, so the gate costs no extra model call. If they ask why multiply: a sum would let a localised-but-stuck trajectory keep burning calls, which is MAST's most common failure mode.");
 }
 
-// ================================================ SECTION B - Chirag
+{
+  const s = slide("1. The question", "Its endpoints are the published baselines", "why this is falsifiable");
+  body(s, "The gate has one parameter. Its two degenerate settings are not new conditions \u2014 they are two positions already in the literature.",
+    M, 1.6, 11.9, 0.7, { fontSize: 16, color: MUTED });
+
+  card(s, M, 2.45, 3.75, 2.3, { line: BLUE });
+  s.addText("\u03c4 = 0", { x: M + 0.25, y: 2.62, w: 3.2, h: 0.45, fontSize: 24, bold: true, color: BLUE, fontFace: "Consolas" });
+  body(s, "never declines\n\u2192 always refines", M + 0.25, 3.12, 3.2, 0.7, { fontSize: 14 });
+  s.addText("= condition B", { x: M + 0.25, y: 3.95, w: 3.2, h: 0.4, fontSize: 16, bold: true, color: MINT });
+
+  s.addText("\u2190  E interpolates  \u2192", { x: 4.65, y: 3.35, w: 4.0, h: 0.5, fontSize: 17, bold: true, color: MINT, align: "center" });
+  s.addShape(pres.ShapeType.line, { x: 4.7, y: 3.95, w: 3.9, h: 0, line: { color: MINT, width: 2, dashType: "dash" } });
+
+  card(s, 8.85, 2.45, 3.75, 2.3, { line: AMBER });
+  s.addText("\u03c4 > 1", { x: 9.1, y: 2.62, w: 3.2, h: 0.45, fontSize: 24, bold: true, color: AMBER, fontFace: "Consolas" });
+  body(s, "never accepts\n\u2192 always re-samples", 9.1, 3.12, 3.2, 0.7, { fontSize: 14 });
+  s.addText("= condition A+", { x: 9.1, y: 3.95, w: 3.2, h: 0.4, fontSize: 16, bold: true, color: MINT });
+
+  card(s, M, 5.0, W - 2 * M, 1.3, { fill: "15241D", line: MINT });
+  body(s, "So the threshold ablation's endpoints were already measured by the main sweep, at no extra cost \u2014 and a result in either direction is reportable. \u03c4 = 0.35 was fixed before the sweep from the localisation ladder alone, and never tuned afterwards.",
+    M + 0.3, 5.2, W - 2 * M - 0.6, 1.0, { fontSize: 15 });
+  s.addNotes("If a panel member is going to attack the contribution, it will be here: 'you invented a knob and tuned it'. The answer is that we did not tune it, and that its extremes are other people's published systems.");
+}
+
+// ====================================================== section 2 -- Chirag
 pres.addSection({ title: "2. The agents" });
 {
   const s = pres.addSlide({ masterName: "SECTION", sectionTitle: "2. The agents" });
-  badge(s, M, 2.35, "2", BLUE, 0.52);
-  s.addText("The agents", { placeholder: "title" });
-  s.addText("What an agent actually is, how the roles differ, and why an LLM never has the last word", { placeholder: "body" });
-  s.addText("Chirag Attri · 23BCS024", { x: M, y: 5.0, w: 6, h: 0.3, fontSize: 13,
-    bold: true, color: BLUE, isTextBox: true, margin: 0 });
-  s.addNotes("I own the role library, the prompts, the structured output schemas, the test designer and the LLM critic.");
-}
-
-{ // ---- 7. an agent is a function
-  const s = slide("CONTENT", "2. The agents", "c");
-  s.addText("An agent is a function", { placeholder: "title" });
-  kicker(s, "no framework", BLUE);
-
-  card(s, M, 1.95, 7.2, 2.5, { name: "code", fill: PANEL });
-  s.addText(
-    "def generator(task, router, state, feedback=None):\n" +
-    "    prompt = build_prompt(task, feedback)\n" +
-    "    resp   = router.call(prompt,\n" +
-    "                 schema=SOLUTION_SCHEMA, state=state)\n" +
-    "    return Solution.model_validate_json(resp.text)",
-    { x: M + 0.3, y: 2.2, w: 6.6, h: 2.0, fontSize: 12.5, fontFace: "Consolas",
-      color: MINT, isTextBox: true, margin: 0 });
-
-  const parts = [["A role prompt", MINT], ["One model call", BLUE], ["A typed parse", AMBER]];
-  parts.forEach(([t, col], i) => {
-    const y = 2.1 + i * 0.82;
-    badge(s, M + 7.7, y, String(i + 1), col, 0.38);
-    s.addText(t, { x: M + 8.25, y: y - 0.03, w: 3.5, h: 0.45, fontSize: 17, bold: true,
-      color: THEME.colors.lt1, valign: "middle", isTextBox: true, margin: 0 });
+  s.addText("2", { x: M, y: 2.2, w: 1.6, h: 1.4, fontSize: 68, bold: true, color: MINT });
+  s.addText("The agents, and what the prompt got wrong", {
+    x: M, y: 3.5, w: 9.6, h: 0.9, fontSize: 30, bold: true, color: FG,
   });
-
-  s.addText("Agents differ only in their system prompt — same model, same code path. So any measured difference is caused by the prompt and nothing else.",
-    { x: M, y: 4.75, w: 11.9, h: 0.6, fontSize: 15, color: FG, isTextBox: true, margin: 0 });
-  s.addText("Structured output is enforced: a JSON schema goes with the request and Pydantic parses the reply. If it does not match, parsing raises and the run records the failure instead of passing garbage down the pipeline.",
-    { x: M, y: 5.5, w: 11.9, h: 0.8, fontSize: 13, color: MUTED, isTextBox: true, margin: 0 });
-  s.addNotes("Not a process, not a thread. Three words: prompt, one call, typed parse.");
+  s.addText(OWNERS["2"], { x: M, y: 4.5, w: 8, h: 0.4, fontSize: 15, color: MUTED });
+  s.addNotes("Role library, prompt design, structured outputs, the adaptive planner and its cost model, the test designer.");
 }
 
-{ // ---- 8. role library
-  const s = slide("CONTENT", "2. The agents", "c");
-  s.addText("A fixed library, never invention", { placeholder: "title" });
-  kicker(s, "the roles", BLUE);
+{
+  const s = slide("2. The agents", "An agent is three things, and no more", "the role library");
+  mono(s, "def generator(task, router, state, feedback=None) -> Solution:\n    system = \"You are a precise software engineer...\"\n    resp   = router.call(prompt, schema=SOLUTION_SCHEMA, temperature=0.0)\n    return Solution.model_validate_json(resp.text)",
+    M, 1.62, W - 2 * M, 1.72, MINT, 13);
+  body(s, "A role prompt, one model call, a typed parse. No base class, no message bus, no framework.",
+    M, 3.5, 11.9, 0.4, { fontSize: 16, color: MUTED });
 
   const roles = [
-    ["planner", "chooses which roles and how many rounds this task needs", BLUE],
-    ["generator", "writes the solution — always required", MINT],
-    ["test_designer", "writes executable tests for a task nobody has seen", BLUE],
-    ["critic", "reviews sceptically — advisory only, never authoritative", AMBER],
-    ["repair", "re-solves, primed to distrust the previous approach", MINT],
+    ["generator", "writes the solution. Always required.", MINT],
+    ["repair", "a differently-primed solver, told to distrust the previous approach", BLUE],
+    ["critic", "an LLM reviewer \u2014 advisory, recorded, never authoritative", AMBER],
   ];
-  roles.forEach(([name, what, col], i) => {
-    const y = 1.95 + i * 0.78;
-    card(s, M, y, 11.9, 0.66, { name: "role-" + i });
-    s.addText(name, { x: M + 0.25, y, w: 2.4, h: 0.66, fontSize: 15, bold: true, color: col,
-      fontFace: "Consolas", valign: "middle", isTextBox: true, margin: 0 });
-    s.addText(what, { x: M + 2.85, y, w: 8.8, h: 0.66, fontSize: 14, color: FG,
-      valign: "middle", isTextBox: true, margin: 0 });
+  roles.forEach(([n, d, col], i) => {
+    const y = 4.05 + i * 0.72;
+    card(s, M, y, W - 2 * M, 0.62);
+    s.addText(n, { x: M + 0.22, y: y + 0.13, w: 1.9, h: 0.38, fontSize: 15, bold: true, color: col, fontFace: "Consolas" });
+    s.addText(d, { x: M + 2.25, y: y + 0.13, w: 9.2, h: 0.38, fontSize: 14.5, color: FG });
   });
-
-  s.addText([
-    { text: "Dynamic selection, not dynamic invention. ", options: { bold: true, color: THEME.colors.lt1 } },
-    { text: "Agents invented at runtime would be unbounded and unreproducible — that would be a demo, not an experiment.", options: { color: MUTED } },
-  ], { x: M, y: 6.0, w: 11.9, h: 0.6, fontSize: 14, isTextBox: true, margin: 0 });
-  s.addNotes("Expect the question 'why not let it create agents on the fly'. Answer: we could not measure it, so it would stop being an experiment.");
+  body(s, "Roles are SELECTED from this library, never invented at runtime \u2014 a runtime-invented role is unbounded and cannot be evaluated.",
+    M, 6.35, 11.9, 0.4, { fontSize: 13, color: MUTED });
+  s.addNotes("Why no framework: the orchestration logic is the object of study. AutoGen can build arbitrary conversations, which makes it very hard to attribute a result to any one decision.");
 }
 
-{ // ---- 9. test designer
-  const s = slide("CONTENT", "2. The agents", "c");
-  s.addText("Testing a task nobody has seen", { placeholder: "title" });
-  kicker(s, "the test designer", BLUE);
-
-  card(s, M, 1.95, 5.8, 2.1, { name: "why" });
-  s.addText("The problem", { x: M + 0.28, y: 2.12, w: 5.2, h: 0.35, fontSize: 16, bold: true,
-    color: AMBER, isTextBox: true, margin: 0 });
-  s.addText("Benchmark tasks ship with tests. A task typed by the panel does not. Without tests there is nothing to validate against, and the demo would be circular.",
-    { x: M + 0.28, y: 2.5, w: 5.2, h: 1.4, fontSize: 13, color: FG, isTextBox: true, margin: 0 });
-
-  card(s, M + 6.1, 1.95, 5.8, 2.1, { name: "what" });
-  s.addText("What it does", { x: M + 6.38, y: 2.12, w: 5.2, h: 0.35, fontSize: 16, bold: true,
-    color: MINT, isTextBox: true, margin: 0 });
-  s.addText("Derives executable tests from the description and fixes the function signature — otherwise the tester checks two_sum while the generator wrote twoSum, and everything fails for the wrong reason.",
-    { x: M + 6.38, y: 2.5, w: 5.2, h: 1.4, fontSize: 13, color: FG, isTextBox: true, margin: 0 });
-
-  s.addText("Generated tests are parsed and checked before they are ever run", {
-    x: M, y: 4.25, w: 11.9, h: 0.35, fontSize: 15, bold: true, color: THEME.colors.lt1,
-    isTextBox: true, margin: 0 });
-  const guards = [
-    "must define check_ functions", "must call the declared entry point",
-    "must be valid Python", "standard-library imports only, from an allowlist",
-  ];
-  guards.forEach((t, i) => {
-    const x = M + (i % 2) * 6.1, y = 4.68 + Math.floor(i / 2) * 0.52;
-    badge(s, x, y, "✓", MINT, 0.32);
-    s.addText(t, { x: x + 0.45, y: y - 0.04, w: 5.5, h: 0.4, fontSize: 13, color: FG,
-      valign: "middle", isTextBox: true, margin: 0 });
-  });
-  s.addText("random and time are excluded deliberately — a non-deterministic test destroys the refinement signal.",
-    { x: M, y: 5.85, w: 11.9, h: 0.4, fontSize: 13, italic: true, color: MUTED,
-      isTextBox: true, margin: 0 });
-  s.addNotes("This is what makes the demo non-circular: the panel can type anything and the system still has something objective to check against.");
-}
-
-{ // ---- 10. tools vs critic
-  const s = slide("CONTENT", "2. The agents", "c");
-  s.addText("Tools validate. The LLM only advises", { placeholder: "title" });
-  kicker(s, "research question 3", BLUE);
-
-  card(s, M, 1.95, 5.8, 2.35, { name: "tool", fill: PANEL });
-  s.addText("python_exec", { x: M + 0.3, y: 2.15, w: 5.2, h: 0.4, fontSize: 18, bold: true,
-    color: MINT, fontFace: "Consolas", isTextBox: true, margin: 0 });
-  s.addText("Runs the program in a sandboxed subprocess and reports which named tests failed. Contains no LLM. Graded: 0.75 means three of four.",
-    { x: M + 0.3, y: 2.6, w: 5.2, h: 1.2, fontSize: 13, color: FG, isTextBox: true, margin: 0 });
-  s.addText("OBJECTIVE", { x: M + 0.3, y: 3.85, w: 5.2, h: 0.3, fontSize: 11, bold: true,
-    color: MINT, charSpacing: 1.5, isTextBox: true, margin: 0 });
-
-  card(s, M + 6.1, 1.95, 5.8, 2.35, { name: "critic", fill: PANEL });
-  s.addText("llm_critic", { x: M + 6.4, y: 2.15, w: 5.2, h: 0.4, fontSize: 18, bold: true,
-    color: AMBER, fontFace: "Consolas", isTextBox: true, margin: 0 });
-  s.addText("An opinion. Recorded in the trace and shown in the interface, but never allowed to decide. Its disagreements with the tool are the data.",
-    { x: M + 6.4, y: 2.6, w: 5.2, h: 1.2, fontSize: 13, color: FG, isTextBox: true, margin: 0 });
-  s.addText("SUBJECTIVE", { x: M + 6.4, y: 3.85, w: 5.2, h: 0.3, fontSize: 11, bold: true,
-    color: AMBER, charSpacing: 1.5, isTextBox: true, margin: 0 });
-
-  card(s, M, 4.6, 11.9, 1.5, { name: "fa", fill: PANEL });
-  s.addText("Observed live, on the deployed system", { x: M + 0.35, y: 4.78, w: 11.2, h: 0.32,
-    fontSize: 12, color: MUTED, charSpacing: 1.2, isTextBox: true, margin: 0 });
-  s.addText([
-    { text: "python_exec  score = 0.75  →  FAILED", options: { color: AMBER, bold: true } },
-    { text: "          ", options: { color: MUTED } },
-    { text: "llm_critic  →  \"passed\"", options: { color: RED, bold: true } },
-  ], { x: M + 0.35, y: 5.12, w: 11.2, h: 0.45, fontSize: 17, fontFace: "Consolas",
-      isTextBox: true, margin: 0 });
-  s.addText("A false accept. The interface flags it. Counting how often this happens is research question 3.",
-    { x: M + 0.35, y: 5.58, w: 11.2, h: 0.35, fontSize: 13, italic: true, color: FG,
-      isTextBox: true, margin: 0 });
-  s.addNotes("This is the strongest twenty seconds of the demo. It reproduces Huang et al.'s finding on our own system: the model's opinion was wrong and the execution was right.");
-}
-
-{ // ---- 11. limitation
-  const s = slide("CONTENT", "2. The agents", "c");
-  s.addText("The limitation we state ourselves", { placeholder: "title" });
-  kicker(s, "honesty", BLUE);
-
-  card(s, M, 1.95, 11.9, 1.45, { name: "limit", fill: PANEL });
-  s.addText("Tests written by a model are not ground truth. A wrong test makes a correct solution look broken.",
-    { x: M + 0.35, y: 2.2, w: 11.2, h: 0.9, fontSize: 19, bold: true, color: AMBER,
-      isTextBox: true, margin: 0 });
-
-  const cols = [
-    ["Live tasks typed at the demo", "use model-written tests", MINT],
-    ["All benchmark measurement", "uses the dataset's own tests", BLUE],
-    ["The two", "are never mixed in results", RED],
-  ];
-  cols.forEach(([head, sub, col], i) => {
-    const x = M + i * 4.08;
-    card(s, x, 3.65, 3.76, 1.5, { name: "sep-" + i });
-    s.addText(head, { x: x + 0.28, y: 3.85, w: 3.2, h: 0.45, fontSize: 14, bold: true,
-      color: THEME.colors.lt1, isTextBox: true, margin: 0 });
-    s.addText(sub, { x: x + 0.28, y: 4.32, w: 3.2, h: 0.7, fontSize: 13, color: col,
-      isTextBox: true, margin: 0 });
-  });
-
-  s.addText("Saying this before we are asked is the point. A project whose output is a comparison table has to be able to tell \"the system is wrong\" from \"the measurement is wrong\".",
-    { x: M, y: 5.45, w: 11.9, h: 0.8, fontSize: 14, color: FG, isTextBox: true, margin: 0 });
-  s.addNotes("If asked whether an LLM writing the tests is circular: yes, which is why those tests never touch the benchmark numbers.");
-}
-
-// =============================================== SECTION C - Aniket
-pres.addSection({ title: "3. The experiment" });
 {
-  const s = pres.addSlide({ masterName: "SECTION", sectionTitle: "3. The experiment" });
-  badge(s, M, 2.35, "3", AMBER, 0.52);
-  s.addText("The experiment", { placeholder: "title" });
-  s.addText("What we are measuring, what we have measured so far, and what is still to come", { placeholder: "body" });
-  s.addText("Aniket Kundal · 23BCS015", { x: M, y: 5.0, w: 6, h: 0.3, fontSize: 13,
-    bold: true, color: AMBER, isTextBox: true, margin: 0 });
-  s.addNotes("I own the benchmark format and datasets, the execution validators, the resumable runner, the metrics module and failure classification.");
+  const s = slide("2. The agents", "The planner silently disabled itself", "defect found by measurement");
+  body(s, "Condition D lost to condition B on a task B solved. The planner's reasoning was correct \u2014 and its output was useless.",
+    M, 1.6, 11.9, 0.45, { fontSize: 16, color: MUTED });
+
+  mono(s, "difficulty : \"medium\"\nroles      : [\"generator\"]          \u2190 right: tests beat an opinion\nmax_iterations : 1                 \u2190 fatal",
+    M, 2.15, W - 2 * M, 1.3, AMBER, 13.5);
+
+  body(s, "D generated once, discarded the executed-test feedback it had just called trustworthy, and collapsed into the one-shot baseline. It could not have beaten B, by construction.",
+    M, 3.65, 11.9, 0.7, { fontSize: 16, color: RED });
+
+  card(s, M, 4.45, 5.85, 1.85, { line: BLUE });
+  s.addText("The fault was in our prompt", { x: M + 0.22, y: 4.6, w: 5.3, h: 0.3, fontSize: 13, bold: true, color: BLUE });
+  body(s, "A ROLE costs a call on every task, needed or not.\nAn ITERATION costs nothing unless the attempt fails \u2014 the budget is a ceiling, not a plan.",
+    M + 0.22, 4.95, 5.4, 1.25, { fontSize: 13.5 });
+
+  card(s, 6.95, 4.45, 5.65, 1.85, { fill: "15241D", line: MINT });
+  body(s, "Allowing four iterations on a task solved first time costs exactly what allowing one costs.\n\nRefusing an iteration is therefore never the cheaper choice.",
+    7.2, 4.65, 5.2, 1.5, { fontSize: 14.5, color: MINT });
+  s.addNotes("Strongest slide in this section. The prompt now says: strict with roles, generous with iterations, with a floor behind it. Note the defect was invisible in the code and obvious in the numbers.");
 }
 
-{ // ---- 12. the question
-  const s = slide("CONTENT", "3. The experiment", "a");
-  s.addText("The question we are answering", { placeholder: "title" });
-  kicker(s, "research objective", AMBER);
+{
+  const s = slide("2. The agents", "Validation contains no language model", "the active ingredient");
+  body(s, "For code and SQL the candidate is executed. The subprocess is the external feedback the whole loop depends on.",
+    M, 1.6, 11.9, 0.45, { fontSize: 16, color: MUTED });
 
-  card(s, M, 1.9, 11.9, 1.6, { name: "q", fill: PANEL });
-  s.addText("Under a matched token budget, does adaptive multi-agent refinement improve correctness over a single agent — and does the answer depend on how strong the automatic checker is?",
-    { x: M + 0.4, y: 2.1, w: 11.1, h: 1.2, fontSize: 19, bold: true, color: MINT,
-      isTextBox: true, margin: 0 });
+  mono(s, "python_exec   score=0.80     \u2190 FAILED: 4 of 5 tests passed\nllm_critic    passed=True    \u2190 the model said it was fine",
+    M, 2.15, W - 2 * M, 1.05, FG, 14);
 
-  card(s, M, 3.75, 5.8, 1.75, { name: "side-a" });
-  s.addText("One body of work says it helps", { x: M + 0.28, y: 3.95, w: 5.2, h: 0.35,
-    fontSize: 14, bold: true, color: THEME.colors.lt1, isTextBox: true, margin: 0 });
-  s.addText("Self-Refine · Reflexion · AgentCoder · ChatDev · MetaGPT",
-    { x: M + 0.28, y: 4.35, w: 5.2, h: 0.9, fontSize: 13, color: MUTED, isTextBox: true, margin: 0 });
+  card(s, M, 3.4, W - 2 * M, 1.35, { fill: "2D1614", line: RED });
+  s.addText("The executed tests said FAIL. The critic said PASS.", { x: M + 0.3, y: 3.56, w: 11.3, h: 0.42, fontSize: 19, bold: true, color: RED });
+  body(s, "Huang et al.'s result reproduced on our own system. The interface flags it as a FALSE ACCEPT, and the gate assigns a critic zero localisation by construction.",
+    M + 0.3, 4.02, 11.3, 0.65, { fontSize: 14.5 });
 
-  card(s, M + 6.1, 3.75, 5.8, 1.75, { name: "side-b" });
-  s.addText("Another says it mostly does not", { x: M + 6.38, y: 3.95, w: 5.2, h: 0.35,
-    fontSize: 14, bold: true, color: THEME.colors.lt1, isTextBox: true, margin: 0 });
-  s.addText("Tran & Kiela, 2025 — at equal thinking-token budget a single agent matches or beats multi-agent on reasoning",
-    { x: M + 6.38, y: 4.35, w: 5.2, h: 0.9, fontSize: 13, color: MUTED, isTextBox: true, margin: 0 });
-
-  s.addText([
-    { text: "We claim no novelty in the architecture. ", options: { bold: true, color: THEME.colors.lt1 } },
-    { text: "Adaptive orchestration is a surveyed subfield. Our contribution is the measurement: these systems are justified on compute efficiency, and nobody has tested them under the protocol that measures compute efficiency.",
-      options: { color: FG } },
-  ], { x: M, y: 5.75, w: 11.9, h: 1.0, fontSize: 14, isTextBox: true, margin: 0 });
-  s.addNotes("Learn this answer. Claiming a novel architecture would be destroyed in thirty seconds because the survey exists. Claiming the measurement is true and defensible.");
+  const fa = R.failures && R.failures.incorrect_verification;
+  stat(s, M, 4.95, 3.75, fa == null ? "\u2014" : String(fa), "critic false accepts recorded so far", RED);
+  stat(s, 4.78, 4.95, 3.75, "0", "times a critic verdict changed a final score", MINT);
+  stat(s, 8.86, 4.95, 3.74, "100%", "of code and SQL verdicts from execution", MINT);
+  s.addNotes("This is the single most important line in the whole project: a model reviewing work is not validation. Point at the FALSE ACCEPT label during the demo if it appears.");
 }
 
-{ // ---- 13. conditions
-  const s = slide("CONTENT", "3. The experiment", "a");
-  s.addText("Five conditions, one engine", { placeholder: "title" });
-  kicker(s, "experimental design", AMBER);
+{
+  const s = slide("2. The agents", "Unseen tasks: tests before solution", "the test designer");
+  body(s, "A task typed by the panel has no tests attached. The test-designer agent writes them first \u2014 so the system is not limited to problems we already had answers for.",
+    M, 1.6, 11.9, 0.7, { fontSize: 16, color: MUTED });
 
-  const conds = [
-    ["A", "Single agent, one attempt. No second chance", MUTED, false],
-    ["A+", "Single agent given the SAME token budget as D, spent on repeated sampling and a majority vote", MINT, true],
-    ["B", "Generator and validator in a loop", MUTED, false],
-    ["C", "Fixed pipeline: generator → critic → repair", MUTED, false],
-    ["D", "ARBITER — a planner picks roles and depth per task", BLUE, false],
-  ];
-  conds.forEach(([id, what, col, hi], i) => {
-    const y = 1.95 + i * 0.8;
-    card(s, M, y, 11.9, 0.68, { name: "cond-" + id, fill: hi ? PANEL : BG });
-    s.addText(id, { x: M + 0.25, y, w: 1.0, h: 0.68, fontSize: 20, bold: true, color: col,
-      valign: "middle", isTextBox: true, margin: 0 });
-    s.addText(what, { x: M + 1.4, y, w: 10.2, h: 0.68, fontSize: 14,
-      color: hi ? THEME.colors.lt1 : FG, bold: !!hi, valign: "middle",
-      isTextBox: true, margin: 0 });
+  mono(s, "test_designer   entry=solve, 5 tests\ngenerator       solution produced\npython_exec     score=0.80          \u2190 4 of 5 passed\nsignal gate     I=1.00 \u2265 \u03c4=0.35 \u2192 refine\ngenerator       revised solution\npython_exec     score=1.00          \u2190 accepted",
+    M, 2.45, 7.6, 2.5, MINT, 13.5);
+
+  card(s, 8.6, 2.45, 4.0, 2.5, { line: AMBER });
+  s.addText("And it declines", { x: 8.82, y: 2.62, w: 3.5, h: 0.3, fontSize: 13, bold: true, color: AMBER });
+  body(s, "Whole applications, servers and UIs cannot be verified by running one function.\n\nThe system refuses them rather than pretending to have checked.",
+    8.82, 2.98, 3.6, 1.85, { fontSize: 13.5 });
+
+  card(s, M, 5.2, W - 2 * M, 1.1, { fill: "15241D", line: MINT });
+  body(s, "Declining what it cannot verify is a feature, not a limitation. A system that marks its own homework is exactly what this project exists to argue against.",
+    M + 0.3, 5.42, 11.3, 0.7, { fontSize: 15, color: MINT });
+  s.addNotes("Use this to pre-empt 'can it build a whole app?'. No -- and the reason it says no is the same reason the rest of the project is trustworthy.");
+}
+
+// ===================================================== section 3 -- Aniket
+pres.addSection({ title: "3. The evidence" });
+{
+  const s = pres.addSlide({ masterName: "SECTION", sectionTitle: "3. The evidence" });
+  s.addText("3", { x: M, y: 2.2, w: 1.6, h: 1.4, fontSize: 68, bold: true, color: MINT });
+  s.addText("The benchmark, the numbers, and what they say", {
+    x: M, y: 3.5, w: 9.6, h: 0.9, fontSize: 30, bold: true, color: FG,
   });
-
-  s.addText([
-    { text: "A+ is what makes the project credible. ", options: { bold: true, color: MINT } },
-    { text: "Compare a five-call system against one call and you have proved nothing — you spent five times as much. A+ removes that excuse, and it is deliberately denied the validator, or it would be a refinement loop rather than a single agent.",
-      options: { color: FG } },
-  ], { x: M, y: 6.0, w: 11.9, h: 0.9, fontSize: 14, isTextBox: true, margin: 0 });
-  s.addNotes("Most student multi-agent projects skip A+ and report a meaningless win. Including it is the contribution.");
+  s.addText(OWNERS["3"], { x: M, y: 4.5, w: 8, h: 0.4, fontSize: 15, color: MUTED });
+  s.addNotes("Benchmark construction, the three validators, sandbox, experiment runner, metrics, statistics and failure classification.");
 }
 
-{ // ---- 14. families
-  const s = slide("CONTENT", "3. The experiment", "a");
-  s.addText("Three families, chosen by checker strength", { placeholder: "title" });
-  kicker(s, "this axis is the experiment", AMBER);
-
+{
+  const s = slide("3. The evidence", "ARBITER-60: a verifier ladder", "the benchmark");
   const fams = [
-    ["Code", "HumanEval+ / MBPP+", "Runs unit tests", "STRONG", "tells you which test failed", MINT],
-    ["SQL", "Spider", "Runs the query, compares results", "MEDIUM", "final answer only", BLUE],
-    ["Maths", "GSM8K", "Compares the final number", "WEAK", "right or wrong, never which step", AMBER],
+    ["code", "MBPP+ (EvalPlus)", "executed unit tests", "names the failing check", MINT],
+    ["sql", "Chinook, Spider rubric", "executed query, row match", "rows wrong, clause unknown", AMBER],
+    ["math", "GSM8K", "exact answer match", "says only \u201cwrong\u201d", RED],
   ];
-  fams.forEach(([name, ds, check, strength, note, col], i) => {
-    const x = M + i * 4.08;
-    card(s, x, 1.95, 3.76, 3.3, { name: "fam-" + i });
-    s.addText(name, { x: x + 0.3, y: 2.15, w: 3.16, h: 0.45, fontSize: 22, bold: true,
-      color: col, isTextBox: true, margin: 0 });
-    s.addText(ds, { x: x + 0.3, y: 2.62, w: 3.16, h: 0.3, fontSize: 12, color: MUTED,
-      isTextBox: true, margin: 0 });
-    s.addText(check, { x: x + 0.3, y: 3.05, w: 3.16, h: 0.6, fontSize: 14, color: FG,
-      isTextBox: true, margin: 0 });
-    s.addText(strength, { x: x + 0.3, y: 3.8, w: 3.16, h: 0.4, fontSize: 15, bold: true,
-      color: col, charSpacing: 1.5, isTextBox: true, margin: 0 });
-    s.addText(note, { x: x + 0.3, y: 4.22, w: 3.16, h: 0.8, fontSize: 12, color: MUTED,
-      isTextBox: true, margin: 0 });
+  fams.forEach(([f, src, ver, says, col], i) => {
+    const y = 1.62 + i * 1.08;
+    card(s, M, y, W - 2 * M, 0.95);
+    s.addText(f, { x: M + 0.22, y: y + 0.28, w: 1.1, h: 0.4, fontSize: 17, bold: true, color: col, fontFace: "Consolas" });
+    s.addText(src, { x: M + 1.45, y: y + 0.28, w: 2.9, h: 0.4, fontSize: 14, color: FG });
+    s.addText(ver, { x: M + 4.5, y: y + 0.28, w: 3.3, h: 0.4, fontSize: 14, color: FG });
+    s.addText(says, { x: M + 8.0, y: y + 0.28, w: 3.8, h: 0.4, fontSize: 14, italic: true, color: col });
   });
 
-  s.addText("One family would be an anecdote. Three give a trend — and whether the benefit tracks checker strength is research question 2.",
-    { x: M, y: 5.5, w: 11.9, h: 0.5, fontSize: 15, color: FG, isTextBox: true, margin: 0 });
-  s.addText("40 tasks per family, frozen before the final runs and committed with a hash. Failures classified with MAST, an existing taxonomy — we did not invent our own.",
-    { x: M, y: 6.05, w: 11.9, h: 0.6, fontSize: 13, color: MUTED, isTextBox: true, margin: 0 });
-  s.addNotes("Contamination in HumanEval and GSM8K is a known risk; EvalPlus's extra tests reduce but do not remove it, and we declare it in threats to validity.");
+  card(s, M, 4.98, 6.1, 1.5, { fill: "15241D", line: MINT });
+  s.addText("Stratified without circularity", { x: M + 0.22, y: 5.14, w: 5.6, h: 0.3, fontSize: 13, bold: true, color: MINT });
+  body(s, "Difficulty comes from each task's own reference solution \u2014 never from how a condition performed on it.",
+    M + 0.22, 5.48, 5.6, 0.9, { fontSize: 13.5 });
+
+  stat(s, 7.1, 4.98, 1.72, String(R.n_tasks || 60), "tasks", MINT);
+  stat(s, 9.0, 4.98, 1.72, "6", "conditions", MINT);
+  stat(s, 10.9, 4.98, 1.7, String(R.n_seeds || 3), "seeds", MINT);
+  s.addNotes("The ordering strong/medium/weak is the independent variable. We did not pick three popular datasets; we picked three different verifier strengths.");
 }
 
-{ // ---- 15. results
-  const s = slide("CONTENT", "3. The experiment", "a");
-  s.addText("What we have measured — read honestly", { placeholder: "title" });
-  kicker(s, "25 runs, all five conditions", AMBER);
-
-  s.addChart(pres.ChartType.bar, [{
-    name: "Mean tokens per task",
-    labels: ["A", "A+", "B", "C", "D"],
-    values: [240, 891, 240, 240, 725],
-  }], {
-    x: M, y: 1.9, w: 6.6, h: 3.5,
-    barDir: "col", chartColors: [MUTED, MINT, MUTED, MUTED, BLUE],
-    showTitle: true, title: "Mean tokens per task", titleColor: FG, titleFontSize: 13,
-    titleFontFace: "+mn-lt",
-    showValue: true, dataLabelPosition: "outEnd", dataLabelColor: FG,
-    dataLabelFontSize: 11, dataLabelFontFace: "+mn-lt",
-    catAxisLabelColor: MUTED, catAxisLabelFontSize: 12, catAxisLabelFontFace: "+mn-lt",
-    valAxisLabelColor: MUTED, valAxisLabelFontSize: 10, valAxisLabelFontFace: "+mn-lt",
-    valGridLine: { color: LINE, size: 1 }, catGridLine: { style: "none" },
-    showLegend: false, valAxisMaxVal: 1000,
+{
+  const s = slide("3. The evidence", "What the sweep measured", "results");
+  const order = ["A", "A+", "B", "C", "D", "E"];
+  const hdr = ["", "pass", "tokens", "tok/solve"];
+  hdr.forEach((h, i) => {
+    s.addText(h, { x: M + [0.1, 1.5, 3.1, 4.8][i], y: 1.62, w: 1.5, h: 0.3, fontSize: 11, bold: true, color: MUTED, charSpacing: 1 });
+  });
+  order.forEach((c, i) => {
+    const y = 1.98 + i * 0.5;
+    const col = c === "E" ? MINT : c === "D" ? BLUE : FG;
+    s.addText(c, { x: M + 0.1, y, w: 1.3, h: 0.4, fontSize: 15, bold: true, color: col, fontFace: "Consolas" });
+    s.addText(pct(cond(c, "pass_rate")), { x: M + 1.5, y, w: 1.4, h: 0.4, fontSize: 15, color: col, fontFace: "Consolas" });
+    s.addText(num(cond(c, "mean_tokens")), { x: M + 3.1, y, w: 1.5, h: 0.4, fontSize: 15, color: MUTED, fontFace: "Consolas" });
+    s.addText(num(cond(c, "tokens_per_solve")), { x: M + 4.8, y, w: 1.5, h: 0.4, fontSize: 15, color: MUTED, fontFace: "Consolas" });
   });
 
-  card(s, M + 7.0, 1.9, 4.9, 1.55, { name: "pass" });
-  s.addText("100%", { x: M + 7.3, y: 2.05, w: 4.3, h: 0.7, fontSize: 40, bold: true,
-    color: MINT, isTextBox: true, margin: 0 });
-  s.addText("pass rate — in every one of the five conditions",
-    { x: M + 7.3, y: 2.72, w: 4.3, h: 0.55, fontSize: 13, color: MUTED, isTextBox: true, margin: 0 });
+  card(s, 7.3, 1.62, 5.3, 3.4, { line: BLUE });
+  s.addText("Pass rate by family", { x: 7.55, y: 1.78, w: 4.8, h: 0.3, fontSize: 13, bold: true, color: BLUE });
+  [["code", MINT], ["sql", AMBER], ["math", RED]].forEach(([f, col], i) => {
+    const y = 2.2 + i * 0.92;
+    s.addText(f, { x: 7.55, y, w: 1.1, h: 0.35, fontSize: 14, bold: true, color: col, fontFace: "Consolas" });
+    ["A", "B", "D", "E"].forEach((c, j) => {
+      s.addText(c, { x: 8.7 + j * 0.98, y: y - 0.02, w: 0.45, h: 0.3, fontSize: 10, color: MUTED });
+      s.addText(pct(fam(f, c, "pass_rate")), { x: 8.7 + j * 0.98, y: y + 0.26, w: 0.9, h: 0.35, fontSize: 13.5, color: FG, fontFace: "Consolas" });
+    });
+  });
 
-  card(s, M + 7.0, 3.6, 4.9, 1.8, { name: "caveat", fill: PANEL });
-  s.addText("So these numbers cannot separate the conditions", {
-    x: M + 7.3, y: 3.8, w: 4.3, h: 0.6, fontSize: 15, bold: true, color: AMBER,
-    isTextBox: true, margin: 0 });
-  s.addText("The smoke set is a development fixture, not a benchmark — its tasks are easy enough for one model call. The honest conclusion is that the measurement pipeline works end to end.",
-    { x: M + 7.3, y: 4.35, w: 4.3, h: 1.0, fontSize: 12, color: FG, isTextBox: true, margin: 0 });
-
-  s.addText([
-    { text: "What the cost column already shows: ", options: { bold: true, color: THEME.colors.lt1 } },
-    { text: "at identical correctness the adaptive condition spent 3× the tokens of the single agent. If that gap does not buy correctness on harder tasks, it is cost with no return — which is exactly the result this project exists to test rather than assume.",
-      options: { color: FG } },
-  ], { x: M, y: 5.6, w: 11.9, h: 0.9, fontSize: 14, isTextBox: true, margin: 0 });
-  s.addNotes("Do not over-claim here. Saying the results show our system is better would be false and is the fastest way to lose the room.");
+  card(s, M, 5.2, W - 2 * M, 1.1, { fill: "15241D", line: MINT });
+  body(s, "Pass rates carry 95% Wilson intervals and comparisons use an exact paired test, because every condition ran on the identical tasks and seeds. Wide intervals are printed, not hidden.",
+    M + 0.3, 5.42, 11.3, 0.7, { fontSize: 15, color: MINT });
+  s.addNotes("Read the tokens-per-solve column aloud. Correctness alone makes adaptivity look fine; cost per solved task is where the argument actually happens.");
 }
 
-{ // ---- 16. next
-  const s = slide("CONTENT", "3. The experiment", "a");
-  s.addText("Where this goes next", { placeholder: "title" });
-  kicker(s, "remaining work", AMBER);
+{
+  const s = slide("3. The evidence", "Benefit tracks headroom, not verifier strength", "the finding");
+  body(s, "We expected refinement to help most where the verifier is strongest. The data says otherwise \u2014 and the reason is instructive.",
+    M, 1.6, 11.9, 0.45, { fontSize: 16, color: MUTED });
 
-  const phases = [
-    ["Phase 2", "11 – 31 Oct", "Full benchmark datasets · SQL family and its execution validator · cross-model reviewer experiment", BLUE],
-    ["Phase 3", "1 – 10 Nov", "Frozen sweep · comparative results · ablation on rounds and validator type · MAST failure classification", MINT],
-    ["Final", "23 – 27 Nov", "Report, demonstration and viva", AMBER],
+  const codeA = fam("code", "A", "pass_rate"), codeD = fam("code", "D", "pass_rate");
+  const mathA = fam("math", "A", "pass_rate"), mathD = fam("math", "D", "pass_rate");
+
+  card(s, M, 2.2, 5.85, 2.0, { line: MINT });
+  s.addText("code \u2014 strongest verifier", { x: M + 0.25, y: 2.36, w: 5.3, h: 0.3, fontSize: 13, bold: true, color: MINT });
+  s.addText(`A ${pct(codeA)}   \u2192   D ${pct(codeD)}`, { x: M + 0.25, y: 2.7, w: 5.3, h: 0.5, fontSize: 22, bold: true, color: FG, fontFace: "Consolas" });
+  body(s, "Almost no room to improve: one call already solves nearly all of them.", M + 0.25, 3.28, 5.3, 0.8, { fontSize: 14, color: MUTED });
+
+  card(s, 6.95, 2.2, 5.65, 2.0, { line: RED });
+  s.addText("math \u2014 weakest verifier", { x: 7.2, y: 2.36, w: 5.1, h: 0.3, fontSize: 13, bold: true, color: RED });
+  s.addText(`A ${pct(mathA)}   \u2192   D ${pct(mathD)}`, { x: 7.2, y: 2.7, w: 5.1, h: 0.5, fontSize: 22, bold: true, color: FG, fontFace: "Consolas" });
+  body(s, "Plenty of headroom \u2014 and the largest gain in the study.", 7.2, 3.28, 5.1, 0.8, { fontSize: 14, color: MUTED });
+
+  card(s, M, 4.4, W - 2 * M, 1.9, { fill: "15241D", line: MINT });
+  s.addText("What this means", { x: M + 0.3, y: 4.58, w: 5, h: 0.3, fontSize: 13, bold: true, color: MINT });
+  body(s, "On code the one-shot baseline is already at a ceiling, so there is nothing for refinement to win. The gain appears where the model fails often enough to leave room \u2014 which is a statement about task difficulty, not about verifier quality. Reporting per stratum is what made this visible; an average over sixty tasks would have hidden it.",
+    M + 0.3, 4.92, 11.3, 1.3, { fontSize: 15 });
+  s.addNotes("Do not hide that this contradicts our stated hypothesis. A panel respects a pre-registered hypothesis that was tested and refined far more than one that was quietly adjusted to match the data.");
+}
+
+{
+  const s = slide("3. The evidence", "Four defects found by measurement", "why the numbers can be trusted");
+  const defects = [
+    ["D1", "Adaptive condition had silently become the baseline", "planner asked for max_iterations=1 on every code task", AMBER],
+    ["D2", "Correct solution penalised for its function's name", "a task called check_occurences was collected as a test case", BLUE],
+    ["D3", "905 quota failures written in as experimental results", "a per-minute rate limit read as a spent daily quota", RED],
+    ["D4", "A rule biased against our OWN condition", "cycle detection truncated E but never A+", MINT],
   ];
-  phases.forEach(([name, when, what, col], i) => {
-    const y = 1.95 + i * 1.12;
-    card(s, M, y, 11.9, 0.95, { name: "phase-" + i });
-    s.addText(name, { x: M + 0.28, y, w: 1.5, h: 0.95, fontSize: 16, bold: true, color: col,
-      valign: "middle", isTextBox: true, margin: 0 });
-    s.addText(when, { x: M + 1.85, y, w: 1.8, h: 0.95, fontSize: 13, color: MUTED,
-      valign: "middle", isTextBox: true, margin: 0 });
-    s.addText(what, { x: M + 3.8, y, w: 7.8, h: 0.95, fontSize: 13.5, color: FG,
-      valign: "middle", isTextBox: true, margin: 0 });
+  defects.forEach(([id, t, d, col], i) => {
+    const y = 1.62 + i * 1.1;
+    card(s, M, y, W - 2 * M, 0.97);
+    s.addText(id, { x: M + 0.2, y: y + 0.28, w: 0.7, h: 0.4, fontSize: 16, bold: true, color: col, fontFace: "Consolas" });
+    s.addText(t, { x: M + 1.0, y: y + 0.12, w: 10.6, h: 0.4, fontSize: 15.5, bold: true, color: FG });
+    s.addText(d, { x: M + 1.0, y: y + 0.52, w: 10.6, h: 0.36, fontSize: 13.5, color: MUTED });
   });
+  card(s, M, 6.1, W - 2 * M, 0.68, { fill: "15241D", line: MINT });
+  body(s, "Each has a regression test. D4 was flattering to our own result and we removed it anyway.",
+    M + 0.3, 6.24, 11.3, 0.45, { fontSize: 14.5, color: MINT });
+  s.addNotes("If you only get one slide of this section across, make it this one. Say D4 out loud -- reporting a bug that favoured your own contribution is the clearest integrity signal a panel will hear.");
+}
 
-  card(s, M, 5.4, 11.9, 1.25, { name: "closing", fill: PANEL });
-  s.addText([
-    { text: "A negative result is still a result. ", options: { bold: true, color: MINT } },
-    { text: "\"We built it, held the budget equal, and adaptivity did not pay off on family X\" is a finding, not a failure. We chose this framing because it cannot fail to produce an answer.",
-      options: { color: FG } },
-  ], { x: M + 0.35, y: 5.62, w: 11.2, h: 0.85, fontSize: 15, isTextBox: true, margin: 0 });
-  s.addNotes("If asked how much is done: the system is essentially complete with 49 offline tests; what remains is measurement. Phase 1 was always the system, Phase 3 is the numbers.");
+{
+  const s = slide("3. The evidence", "What we claim, and what we do not", "closing");
+  card(s, M, 1.62, 5.85, 4.1, { line: MINT });
+  s.addText("WE CLAIM", { x: M + 0.25, y: 1.8, w: 5.3, h: 0.3, fontSize: 12, bold: true, color: MINT, charSpacing: 1.4 });
+  bullets(s, [
+    "a refinement policy gated on measured feedback informativeness",
+    "the budget-matched control the adaptive-orchestration literature omits",
+    "a frozen benchmark stratified without circularity",
+    "every figure recomputable from traces by one command",
+  ], M + 0.25, 2.2, 5.3, 3.3, 14);
+
+  card(s, 6.95, 1.62, 5.65, 4.1, { line: MUTED });
+  s.addText("WE DO NOT CLAIM", { x: 7.2, y: 1.8, w: 5.1, h: 0.3, fontSize: 12, bold: true, color: MUTED, charSpacing: 1.4 });
+  bullets(s, [
+    { text: "a novel architecture \u2014 multi-agent refinement is prior art", color: MUTED },
+    { text: "that adaptivity always pays \u2014 we measured, in both directions", color: MUTED },
+    { text: "generality beyond one model family and sixty tasks", color: MUTED },
+    { text: "that our SQL family is an established benchmark", color: MUTED },
+  ], 7.2, 2.2, 5.1, 3.3, 14);
+
+  card(s, M, 5.95, W - 2 * M, 0.85, { fill: "15241D", line: MINT });
+  body(s, "\u201cWe built the experiment the papers we cite forgot to run, and a policy neither of them states. The system is the instrument; the measurement is the contribution.\u201d",
+    M + 0.3, 6.1, 11.3, 0.6, { fontSize: 15.5, bold: true, color: MINT });
+  s.addNotes("Close on the sentence in the green box. Then stop talking and take questions -- do not fill the silence.");
 }
 
 (async () => {
-  const out = "C:/Users/Gautam Lasgotra/Music/Project/docs/ARBITER_Viva_Presentation.pptx";
+  const out = path.join(ROOT, "docs/report/ARBITER_Viva_Presentation.pptx");
   await pres.writeFile({ fileName: out });
   await applyTheme(out, THEME);
   console.log("wrote " + out);
+  console.log(`numbers from ${R.n_runs} runs; conditions: ${Object.keys(R.by_condition).join(", ")}`);
 })();

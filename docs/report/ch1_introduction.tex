@@ -1,0 +1,197 @@
+\chapter{Introduction}
+
+This chapter states the problem the project addresses, the form the solution
+takes, and --- in Section~\ref{sec:contribution} --- exactly what in this work
+is ours rather than borrowed from the literature it builds on. It closes with
+an outline of the rest of the report.
+
+\section{Introduction to the Project}
+
+A large language model writes fluent output and has almost no reliable sense of
+whether that output is correct. Asked for a Python function, it returns
+something that looks like one; whether it passes its tests is a separate
+question the model is poorly placed to answer about itself. The established
+response is \emph{multi-agent refinement}: one agent proposes, a second
+inspects or tests, the feedback is handed back, and the solution is revised.
+The pattern is intuitive and published systems report substantial gains.
+
+ARBITER --- Adaptive Role-Based Iterative Task Execution and Refinement --- is
+a working implementation of that pattern with one structural addition: it is
+\emph{bounded}. ``Repeat until correct'' is an infinite loop on any task the
+model cannot solve, so the loop also stops on iteration, call, token and
+wall-clock limits, on convergence, and on repeated identical output, and every
+stop records its reason. On top of the loop sits a planner that chooses how
+much machinery a given task deserves.
+
+The project is a system plus the measurement its own justification demands,
+and the measurement turned out to be the harder half.
+
+\section{Problem Statement and Project Category}
+
+\textbf{Category.} This is a \emph{research-based} project. It produces a
+working artefact --- a deployed, interactive system --- but its deliverable is
+a measured comparison and the conclusions that follow from it.
+
+\textbf{Problem.} Two recent results make the case for multi-agent refinement
+much less settled than it appears.
+
+Huang \emph{et al.}~\cite{huang2024selfcorrect} showed that iterative
+self-correction \emph{without external feedback} does not improve results and
+frequently degrades them. If that holds, the active ingredient in refinement is
+the verifier, not the conversation between agents --- and a system whose
+``reviewer'' is another language model may be adding cost without adding
+information.
+
+Tran and Kiela~\cite{tran2025compute} showed that once the token budget is held
+equal, a single agent sampled repeatedly matches or beats multi-agent systems on
+reasoning tasks. Multi-agent systems consume several times the tokens of a
+single call, so a comparison that does not hold compute constant is not
+measuring architecture at all; it is measuring spend.
+
+Meanwhile a newer line of work proposes \emph{adaptive orchestration}:
+selecting agents and workflow depth per task so that effort is spent only where
+it is needed~\cite{survey2026workflow}. Compute efficiency is the entire
+argument for adaptivity. Yet these systems are, as a rule, not evaluated
+against a compute-matched single agent.
+
+\begin{quote}
+\emph{The problem this project addresses: adaptive multi-agent orchestration is
+advocated on efficiency grounds and has not been tested against the control
+that efficiency claim requires.}
+\end{quote}
+
+\section{Objectives}
+
+\begin{enumerate}[label=\arabic*.]
+  \item To build an adaptive multi-agent system that accepts an unseen task,
+        selects roles for it, validates candidate solutions with deterministic
+        tools rather than model opinion, refines under explicit budget limits,
+        and records a complete execution trace.
+  \item To construct a frozen benchmark spanning three task families chosen to
+        differ in how strongly their automatic verifier can localise a failure.
+  \item To compare the adaptive system against published baselines
+        \emph{under a matched token budget}, reporting correctness alongside
+        the cost of each solved task.
+  \item To design and evaluate a refinement policy that decides, per iteration,
+        whether the verifier's feedback is informative enough to be worth
+        acting on.
+  \item To report every result from logged execution traces, including a
+        negative result, and to classify the failures that remain.
+\end{enumerate}
+
+\section{Problem Formulation}
+
+The objectives reduce to four research questions, fixed before the experiments
+were run.
+
+\begin{description}[leftmargin=2.4em,style=nextline,itemsep=2pt]
+  \item[RQ1] Under a matched token budget, does adaptive multi-agent
+    orchestration solve more tasks than a single agent given the same budget?
+  \item[RQ2] Does any benefit from refinement track the strength of the
+    automatic verifier --- largest where executed tests exist, smallest where
+    only a final answer can be checked?
+  \item[RQ3] How often does a language-model critic approve a solution that
+    execution rejects, and does that rate depend on the family?
+  \item[RQ4] Can a policy that measures the informativeness of feedback at
+    runtime spend a fixed budget better than one that always refines or always
+    re-samples?
+\end{description}
+
+RQ4 is the question this project adds to the literature; the mechanism that
+answers it is described in Section~\ref{sec:contribution} and designed in
+Section~\ref{sec:gate}.
+
+\section{Existing Systems}
+
+Self-Refine~\cite{madaan2023selfrefine} and Reflexion~\cite{shinn2023reflexion}
+established single-model iterative refinement. AgentCoder~\cite{huang2023agentcoder}
+added executed tests to the loop for code generation.
+AutoGen~\cite{wu2023autogen}, MetaGPT~\cite{hong2023metagpt} and
+ChatDev~\cite{qian2023chatdev} generalised the pattern into frameworks of
+role-specialised agents. Adaptive orchestration --- choosing the workflow per
+task instead of fixing it --- is an active subfield with its own
+survey~\cite{survey2026workflow}. Chapter~2 reviews these in detail.
+
+Two properties recur across them and shape this project. First, the reported
+comparisons are seldom compute-matched. Second, where a reviewer agent is used,
+its verdict is usually treated as authoritative, even though
+Huang \emph{et al.} give good reason not to.
+
+\section{Proposed System}
+
+ARBITER is deliberately small. An agent is a role prompt, one model call, and a
+typed parse --- there is no agent base class, no message bus and no framework,
+because the orchestration logic is the object of study and had to stay visible.
+Validation for code and SQL contains no language model at all: the candidate is
+executed in a sandboxed subprocess and compared against a reference.
+Figure~\ref{fig:arch} shows the arrangement and Figure~\ref{fig:states} the
+loop itself.
+
+Five conditions reproduce positions already in the literature and a sixth is
+ours. All six are the \emph{same engine} under different configuration, which
+is what prevents a difference between them arising from a difference in
+implementation; Table~\ref{tab:conditions} defines them.
+
+\section{Unique Features and Contributions of This Work}
+\label{sec:contribution}
+
+Multi-agent collaboration is not our invention, and neither is adaptive
+orchestration; both are established prior art and are treated as such
+throughout this report. What follows is what the project adds.
+
+\begin{enumerate}[label=\textbf{C\arabic*.},leftmargin=3.1em]
+  \item \textbf{Signal-gated refinement, a policy that is new as far as we can
+        establish.} The two results in Section~1.2 point in opposite directions
+        but jointly imply a rule neither paper states: \emph{refine while the
+        verifier's feedback is actually informative, and re-sample when it is
+        not.} We define informativeness as the product of two quantities
+        already observable in the trace --- whether the verdict identifies
+        \emph{which} unit failed, and whether acting on it is still changing
+        anything --- and gate each iteration on it. Section~\ref{sec:gate}
+        gives the design. The policy has one threshold, and its two degenerate
+        settings coincide exactly with two published baselines, so it
+        interpolates between them rather than competing with them.
+  \item \textbf{The budget-matched comparison the adaptive-orchestration
+        literature omits.} Condition A+ gives a single agent precisely the
+        token budget the adaptive condition spent \emph{on that same task}, and
+        is scored only after its answer is fixed, so the validator never helps
+        it choose. This is the control that an efficiency claim requires.
+  \item \textbf{A benchmark stratified by a property of the task, not of the
+        results.} Each of the sixty tasks carries a difficulty label derived
+        from its own reference solution --- syntax-tree size, query component
+        count, or number of reasoning steps --- so stratifying and then
+        comparing conditions within strata is not circular. Chapter~6 reports
+        per-stratum, which is what makes a ceiling effect visible instead of
+        hidden in an average.
+  \item \textbf{Measurement discipline as a deliverable.} Every number in
+        Chapter~6 is recomputed from the execution traces by
+        \code{arbiter/bench/stats.py}; the metrics module refuses to aggregate
+        runs made with the offline provider; pass rates carry Wilson intervals
+        and comparisons use an exact paired test. Three defects found by this
+        discipline --- including one in our own benchmark and one that silently
+        disabled the adaptive condition --- are reported in Section~5.6 rather
+        than quietly fixed.
+\end{enumerate}
+
+The honest limit of the claim: C1 is a small mechanism, not an architecture,
+and C2--C4 are methodological. We claim no novel architecture, and a result
+showing that signal-gated refinement does not help would be reported as such.
+
+\section{Report Outline}
+
+Chapter~2 reviews the literature and states the research gap. Chapter~3 gives
+the requirement analysis and system specification. Chapter~4 presents the
+design, including the signal gate and the experimental protocol. Chapter~5
+covers implementation and testing, with the defects found. Chapter~6 reports
+the measured results and answers the four research questions. Chapter~7
+concludes and sets out the future scope.
+
+\chaptersummary
+This chapter set out the problem: adaptive multi-agent orchestration is
+advocated for its compute efficiency and is rarely tested against a
+compute-matched single agent. It stated five objectives and four research
+questions, sketched the proposed system, and listed the four contributions this
+work claims --- a signal-gated refinement policy, the missing budget-matched
+control, a non-circularly stratified benchmark, and traceable measurement. The
+next chapter surveys the work these claims sit against and identifies the gap
+precisely.

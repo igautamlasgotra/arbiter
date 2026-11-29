@@ -1,0 +1,253 @@
+% ======================================================= cover (outer) page
+\thispagestyle{empty}
+\begin{center}
+\setstretch{1.3}
+
+{\fontsize{16}{20}\selectfont\bfseries PROJECT WORK -- III}\\[2pt]
+{\fontsize{16}{20}\selectfont\bfseries PROJECT REPORT}
+
+\vspace{22pt}
+
+{\fontsize{20}{26}\selectfont ARBITER: An Adaptive Multi-Agent System for\\
+Iterative Task Generation, Validation and Refinement}\\[8pt]
+{\fontsize{13}{17}\selectfont\itshape with a Budget-Matched Evaluation of When\\
+Multi-Agent Refinement Helps}
+
+\vspace{20pt}
+
+{\fontsize{12}{15}\selectfont\itshape by}
+
+\vspace{8pt}
+
+{\fontsize{14}{18}\selectfont Gautam Lasgotra}\\
+{\fontsize{12}{15}\selectfont Entry No.: 23BCS032}\\[5pt]
+{\fontsize{14}{18}\selectfont Chirag Attri}\\
+{\fontsize{12}{15}\selectfont Entry No.: 23BCS024}\\[5pt]
+{\fontsize{14}{18}\selectfont Aniket Kundal}\\
+{\fontsize{12}{15}\selectfont Entry No.: 23BCS015}
+
+\vspace{16pt}
+
+{\fontsize{12}{15}\selectfont Under the Guidance of}\\[4pt]
+{\fontsize{14}{18}\selectfont\bfseries Dr. Sonika Gupta}\\
+{\fontsize{11}{14}\selectfont Assistant Professor, School of Computer Science \& Engineering}
+
+\vspace{16pt}
+
+{\fontsize{11}{14}\selectfont\itshape Submitted in partial fulfilment of the requirements
+for the award of the degree}\\
+{\fontsize{11}{14}\selectfont\itshape of}\\[3pt]
+{\fontsize{12}{15}\selectfont\bfseries BACHELOR OF TECHNOLOGY}\\
+{\fontsize{11}{14}\selectfont\itshape in}\\
+{\fontsize{12}{15}\selectfont COMPUTER SCIENCE \& ENGINEERING}
+
+\vspace{14pt}
+
+\includegraphics[width=2.6cm]{assets/smvdu-logo.png}
+
+\vspace{10pt}
+
+{\fontsize{14}{18}\selectfont\bfseries SHRI MATA VAISHNO DEVI UNIVERSITY, KATRA}\\
+{\fontsize{12}{15}\selectfont\bfseries (School of Computer Science \& Engineering)}\\
+{\fontsize{11}{14}\selectfont\bfseries JAMMU \& KASHMIR -- 182 320}\\[4pt]
+{\fontsize{12}{15}\selectfont\bfseries Session 2026--27 (Odd)}
+
+\end{center}
+
+\clearpage
+\pagenumbering{roman}
+\setcounter{page}{1}
+
+% ========================================================= acknowledgements
+\frontheading{Acknowledgements}{Acknowledgements}
+\setstretch{1.15}
+
+We thank our guide, \textbf{Dr. Sonika Gupta}, Assistant Professor in the School of
+Computer Science \& Engineering, for supervising this project. The shape of the
+system owes a great deal to her description of what the refinement loop should
+do --- one agent solves a task, another tests and validates it, a third solves it
+again using that feedback, and the cycle repeats until the solution is correct.
+Turning that description into something that could be measured, rather than only
+demonstrated, became the work of the semester, and her insistence on a working
+demonstration at every review kept the project honest about what was actually
+running.
+
+We thank the \textbf{School of Computer Science \& Engineering, Shri Mata Vaishno
+Devi University}, for the laboratory access and the evaluation schedule that
+structured the work. We are grateful to the mid-semester evaluation panel, whose
+criticism was the most useful feedback the project received: they asked what our
+own contribution was, over and above assembling published ideas. Chapter~1
+answers that question directly, and the mechanism described in Section~4.5
+exists because the question was asked.
+
+Finally, the three of us thank each other. The division of work recorded in
+Appendix~I is real: each of us owned a part that the other two depended on, and
+the frozen data contracts in \code{arbiter/core/schemas.py} were written early
+precisely so that the three parts could be built at the same time without
+breaking one another.
+
+\vspace{18pt}
+\begin{flushright}
+\begin{tabular}{r}
+\textbf{Gautam Lasgotra} (23BCS032)\\
+\textbf{Chirag Attri} (23BCS024)\\
+\textbf{Aniket Kundal} (23BCS015)\\[2pt]
+B.Tech, 7th Semester\\
+School of Computer Science \& Engineering\\
+Shri Mata Vaishno Devi University, Katra\\
+\end{tabular}
+\end{flushright}
+\setstretch{1.5}
+
+% =============================================================== declaration
+\frontheading{Declaration}{Declaration}
+
+We, the undersigned, solemnly declare that the project report
+\emph{ARBITER: An Adaptive Multi-Agent System for Iterative Task Generation,
+Validation and Refinement} is based on our own work carried out during the
+course of our study under the supervision of \textbf{Dr. Sonika Gupta}.
+
+We assert that the statements made and the conclusions drawn are an outcome of
+our own work. We further certify that:
+
+\begin{enumerate}[label=\roman*.]
+  \item the work contained in the report is original and has been done by us
+        under the supervision of our supervisor;
+  \item the work has not been submitted to any other institution for any other
+        degree, diploma or certificate in this university or any other
+        university of India or abroad;
+  \item we have followed the guidelines provided by the university in preparing
+        the report;
+  \item whenever we have used materials --- data, theoretical analysis, figures
+        or text --- from other sources, we have given due credit to them in the
+        text of the report and given their details in the references; and
+  \item all reported measurements were produced by the system described in this
+        report and are recomputable from the execution traces listed in
+        Appendix~II; no figure in Chapter~6 was estimated, interpolated or
+        entered by hand.
+\end{enumerate}
+
+\vspace{24pt}
+\setstretch{1.1}
+\noindent
+\begin{tabular}{@{}p{0.31\textwidth}p{0.31\textwidth}p{0.31\textwidth}@{}}
+\rule{0.27\textwidth}{0.4pt} & \rule{0.27\textwidth}{0.4pt} &
+  \rule{0.27\textwidth}{0.4pt}\\
+\textbf{Gautam Lasgotra} & \textbf{Chirag Attri} & \textbf{Aniket Kundal}\\
+23BCS032 & 23BCS024 & 23BCS015\\
+\end{tabular}
+
+\vspace{6pt}
+\noindent B.Tech, 7th Semester, School of Computer Science \& Engineering,
+Shri Mata Vaishno Devi University, Katra. \hfill Date: \rule{2.6cm}{0.4pt}
+
+\vspace{22pt}
+\noindent I endorse the above declaration of the students.
+
+\vspace{26pt}
+\noindent\rule{0.46\textwidth}{0.4pt}\\
+\textbf{Dr. Sonika Gupta}, Assistant Professor\\
+School of Computer Science \& Engineering,
+Shri Mata Vaishno Devi University, Katra\hfill Date: \rule{2.6cm}{0.4pt}
+\setstretch{1.5}
+
+% ================================================================== abstract
+\frontheading{Abstract}{Abstract}
+\setstretch{1.15}
+
+Large language models produce plausible output but cannot reliably verify their
+own work. The established response is multi-agent refinement: one agent proposes
+a solution, another inspects or tests it, the feedback is returned, and the
+solution is revised. Reported gains are large, but two recent findings unsettle
+them. Self-correction without external feedback does not improve results and
+often degrades them, which implies the verifier rather than the critic is the
+active ingredient; and once the token budget is held equal, a single agent
+sampled repeatedly matches or exceeds multi-agent systems on reasoning tasks.
+Papers proposing adaptive orchestration report gains without running that
+budget-matched comparison, even though compute efficiency is their central
+argument. This project builds such a system and then applies to it the one test
+its own justification demands. ARBITER selects roles from a fixed library per
+task and runs a bounded generate--validate--decide loop in which deterministic
+tools validate first and a language-model critic is recorded but never treated
+as ground truth. Six conditions, sharing one engine and differing only by
+configuration, were compared on a frozen sixty-task benchmark spanning three
+families chosen to differ in how strongly their automatic verifier can localise
+a failure: executed unit tests, executed SQL result-set matching, and exact
+answer matching. Alongside the published baselines the project contributes
+signal-gated refinement, a policy that measures at runtime whether the
+verifier's feedback is localised and still producing change, and refines only
+while it is. Every reported metric is recomputable from logged execution traces.
+The report covers the requirements, design, implementation, testing, results and
+future scope.
+
+\vspace{10pt}
+\noindent\textbf{Keywords:} adaptive orchestration, budget-matched evaluation,
+execution-based validation, iterative refinement, large language models,
+multi-agent systems, signal-gated refinement, text-to-SQL.
+\setstretch{1.5}
+
+% ========================================================= table of contents
+\frontheading{Table of Contents}{Table of Contents}
+\vspace{-28pt}
+\begingroup
+\renewcommand{\contentsname}{}
+\setstretch{1.2}
+\tableofcontents
+\endgroup
+
+\frontheading{List of Figures}{List of Figures}
+\vspace{-28pt}
+\begingroup
+\renewcommand{\listfigurename}{}
+\setstretch{1.2}
+\listoffigures
+\endgroup
+
+\frontheading{List of Tables}{List of Tables}
+\vspace{-28pt}
+\begingroup
+\renewcommand{\listtablename}{}
+\setstretch{1.2}
+\listoftables
+\endgroup
+
+% ============================================= abbreviations and nomenclature
+\frontheading{Abbreviations and Nomenclature}{Abbreviations and Nomenclature}
+
+\begin{center}
+\setstretch{1.25}
+\begin{tabularx}{0.92\textwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\textbf{API}      & Application Programming Interface\\
+\textbf{AST}      & Abstract Syntax Tree\\
+\textbf{CI}       & Confidence Interval\\
+\textbf{CPU}      & Central Processing Unit\\
+\textbf{DFD}      & Data Flow Diagram\\
+\textbf{GSM8K}    & Grade School Math 8K, a benchmark of arithmetic word problems\\
+\textbf{HTTP}     & Hypertext Transfer Protocol\\
+\textbf{JSON}     & JavaScript Object Notation\\
+\textbf{JSONL}    & JSON Lines, one JSON object per line\\
+\textbf{LLM}      & Large Language Model\\
+\textbf{MAST}     & Multi-Agent System Failure Taxonomy\\
+\textbf{MBPP}     & Mostly Basic Python Problems, a code-generation benchmark\\
+\textbf{RPD}      & Requests Per Day\\
+\textbf{RPM}      & Requests Per Minute\\
+\textbf{RQ}       & Research Question\\
+\textbf{SDLC}     & Software Development Life Cycle\\
+\textbf{SGR}      & Signal-Gated Refinement, the policy introduced in this work\\
+\textbf{SQL}      & Structured Query Language\\
+\textbf{SRS}      & Software Requirements Specification\\
+\textbf{SSE}      & Server-Sent Events\\
+\textbf{UML}      & Unified Modelling Language\\
+\end{tabularx}
+
+\vspace{14pt}
+\begin{tabularx}{0.92\textwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\multicolumn{2}{@{}l}{\textbf{Notation used in this report}}\\[4pt]
+$I$        & informativeness of a validator's feedback, $I \in [0,1]$\\
+$\tau$     & the signal gate's refinement threshold, $\tau \in [0,1]$\\
+$\ell$     & localisation: how precisely a verdict identifies what failed\\
+$r$        & recency: whether the score moved or the feedback is new\\
+$n$        & number of task-runs in a reported group\\
+$p$        & probability value from an exact McNemar test\\
+\end{tabularx}
+\end{center}

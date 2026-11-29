@@ -1,0 +1,190 @@
+% ============================================================================
+% ARBITER - Project Work III report
+% School of Computer Science & Engineering, Shri Mata Vaishno Devi University
+%
+% Formatting follows "Format for Mini Project Report 5th semester2025.docx":
+% A4, Times Roman 12pt, British English, justified; margins 2.5cm left and
+% top, 1.25cm right and bottom; 1.5 line spacing throughout except the
+% abstract and acknowledgements at 1.15; chapter headings 14pt bold upper
+% case; figure captions below, table captions above; both numbered per
+% chapter; every chapter ends with a Summary.
+%
+% Build:  latexmk -pdf report.tex      (or pdflatex three times)
+% ============================================================================
+\documentclass[12pt,a4paper,oneside]{report}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{newtxtext,newtxmath}      % Times Roman text and maths
+\usepackage[british]{babel}
+\usepackage{microtype}
+
+\usepackage[a4paper,left=2.5cm,top=2.5cm,right=1.25cm,bottom=1.25cm,
+            footskip=0.75cm,includefoot]{geometry}
+
+\usepackage{setspace}
+\usepackage{etoolbox}
+\onehalfspacing                        % 1.5, as specified
+
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{tocloft}
+\usepackage{chngcntr}
+\usepackage{tikz}
+\usepackage{pdflscape}
+\usepackage[labelsep=colon,font=small]{caption}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,shapes.multipart,
+                fit,calc,backgrounds,decorations.pathreplacing}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\urlstyle{same}
+
+% ---------------------------------------------------------------- numbering
+% The official sample List of Tables reads 1.1, 1.2, 2.1, 3.1 ... so both
+% floats are numbered per chapter rather than continuously.
+\counterwithin{figure}{chapter}
+\counterwithin{table}{chapter}
+\renewcommand{\thefigure}{\thechapter.\arabic{figure}}
+\renewcommand{\thetable}{\thechapter.\arabic{table}}
+\captionsetup[figure]{position=below,justification=centering,
+                      labelfont=normalfont,textfont=normalfont}
+\captionsetup[table]{position=above,justification=raggedright,
+                     singlelinecheck=false,labelfont=normalfont,
+                     textfont=normalfont}
+
+% ----------------------------------------------------------------- headings
+% Chapter: 14pt bold, upper case, centred.
+\titleformat{\chapter}[block]
+  {\normalfont\fontsize{14}{17}\bfseries\filcenter}
+  {CHAPTER \thechapter:\ }{0pt}{\MakeUppercase}
+\titlespacing*{\chapter}{0pt}{0pt}{12pt}
+
+% Float and caption spacing. The 1.5 line spacing the format mandates applies
+% to running text; letting it govern the gaps around every float as well is
+% most of the difference between a 40-page report and a 57-page one. These
+% settings tighten the surroundings, never the text.
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{5pt}
+\setlength{\belowcaptionskip}{2pt}
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\bottomfraction}{0.75}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.80}
+
+% Section / subsection / subsubsection: 12pt bold, bold, italic. The format
+% permits no more than three levels, so nothing deeper is defined.
+\titleformat{\section}{\normalfont\normalsize\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalfont\normalsize\itshape}{\thesubsubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{10pt}{4pt}
+\titlespacing*{\subsection}{0pt}{8pt}{3pt}
+\titlespacing*{\subsubsection}{0pt}{7pt}{3pt}
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{2}
+
+% --------------------------------------------------------------------- lists
+\setlist[itemize]{leftmargin=1.6em,itemsep=2pt,topsep=4pt,parsep=0pt}
+\setlist[enumerate]{leftmargin=1.9em,itemsep=2pt,topsep=4pt,parsep=0pt}
+
+% ----------------------------------------------------------------------- toc
+\renewcommand{\cftchapfont}{\bfseries}
+\renewcommand{\cftchappagefont}{\bfseries}
+\renewcommand{\cftchapleader}{\bfseries\cftdotfill{\cftdotsep}}
+\setlength{\cftbeforechapskip}{6pt}
+\renewcommand{\cfttabpresnum}{Table }
+\renewcommand{\cftfigpresnum}{Figure }
+\AtBeginDocument{%
+  \addtolength{\cfttabnumwidth}{3.2em}%
+  \addtolength{\cftfignumwidth}{3.6em}%
+}
+
+% ------------------------------------------------------------------- macros
+\newcommand{\code}[1]{\texttt{\small #1}}
+
+% A table is single-spaced inside. 1.5 spacing is a requirement for running
+% text; inside a table it only makes the table taller without making it any
+% easier to read.
+\renewcommand{\arraystretch}{1.03}
+\AtBeginEnvironment{tabularx}{\setstretch{1.05}}
+\AtBeginEnvironment{tabular}{\setstretch{1.05}}
+
+% A front- or back-matter page heading: new page, centred bold 14pt, rule
+% below, and an entry in the table of contents at chapter level.
+\newcommand{\frontheading}[2]{%
+  \clearpage\phantomsection
+  \addcontentsline{toc}{chapter}{#2}%
+  \begin{center}{\fontsize{14}{17}\bfseries #1}\end{center}
+  \vspace{-6pt}\noindent\rule{\textwidth}{0.5pt}\par\vspace{12pt}%
+}
+
+% A conspicuous marker for an interpretation that is waiting on data. It is
+% deliberately impossible to miss on the page: a sentence that has not been
+% written yet must never be mistaken for a finding. The final build must
+% contain none of these, and build.sh counts them.
+\newcommand{\pending}[1]{%
+  \par\vspace{4pt}\noindent
+  \fcolorbox{red}{red!4}{%
+    \begin{minipage}{\dimexpr\textwidth-2\fboxsep-2\fboxrule\relax}
+    \small\textbf{[PENDING THE COMPLETED SWEEP]}\quad #1
+    \end{minipage}}%
+  \par\vspace{4pt}%
+}
+
+% Unnumbered Summary section that still appears in the table of contents.
+\newcommand{\chaptersummary}{%
+  \section*{Summary}\addcontentsline{toc}{section}{\protect\numberline{}Summary}%
+}
+
+% Diagram palette. The format requires diagrams on a light background, so
+% every TikZ figure in this report uses these two fills and nothing else:
+% one for parts of our system, one for things outside it.
+\definecolor{sysline}{HTML}{1F3C88}
+\definecolor{sysfill}{HTML}{EDF2FB}
+\definecolor{extline}{HTML}{55606E}
+\definecolor{extfill}{HTML}{F1F3F5}
+\definecolor{okline}{HTML}{0F6B3F}
+\definecolor{okfill}{HTML}{E8F5EE}
+\tikzset{
+  sysbox/.style={draw=sysline,fill=sysfill,line width=0.6pt,rounded corners=2pt,
+                 align=center,font=\footnotesize,inner sep=4pt},
+  extbox/.style={draw=extline,fill=extfill,line width=0.6pt,rounded corners=2pt,
+                 align=center,font=\footnotesize,inner sep=4pt},
+  okbox/.style={draw=okline,fill=okfill,line width=0.6pt,rounded corners=2pt,
+                align=center,font=\footnotesize,inner sep=4pt},
+  flow/.style={-{Stealth[length=2mm]},draw=extline,line width=0.6pt},
+  sysflow/.style={-{Stealth[length=2mm]},draw=sysline,line width=0.7pt},
+  dlabel/.style={font=\scriptsize\itshape,text=extline,inner sep=1.5pt,align=center},
+  dtitle/.style={font=\footnotesize\bfseries,text=sysline},
+}
+
+% Numbers quoted inline in the prose, generated from the traces by
+% tools/make_results.py, so a sentence cannot drift away from the table above
+% it. Regenerate with: python tools/make_results.py
+\input{generated/facts}
+
+\begin{document}
+
+\input{frontmatter}
+
+\clearpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\input{ch1_introduction}
+\input{ch2_literature}
+\input{ch3_requirements}
+\input{ch4_design}
+\input{ch5_implementation}
+\input{ch6_results}
+\input{ch7_conclusion}
+\input{backmatter}
+
+\end{document}

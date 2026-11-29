@@ -1,0 +1,189 @@
+\chapter{Literature Review}
+
+This chapter reviews the work ARBITER builds on, in the order the argument
+runs: refinement works, refinement without external feedback does not,
+execution supplies that feedback, holding compute equal changes the verdict,
+and adaptivity is proposed but not compute-tested. Section~\ref{sec:gap} states
+the gap that follows.
+
+\section{Iterative Refinement with a Single Model}
+
+Self-Refine~\cite{madaan2023selfrefine} had one model generate output, critique
+its own output, and revise it, reporting improvements across a spread of tasks
+with no additional training. Reflexion~\cite{shinn2023reflexion} kept a verbal
+record of past failures in episodic memory so that later attempts could avoid
+repeating them. Both treat the model as its own reviewer.
+
+The appeal is obvious: no fine-tuning, no extra model, and a loop that can be
+wrapped around any task. The pattern is now the default mental model for
+``making a language model more reliable'', which is exactly why the next result
+matters so much.
+
+\section{The Self-Correction Limit}
+
+Huang \emph{et al.}~\cite{huang2024selfcorrect} re-examined self-correction on
+reasoning tasks and found that, \emph{absent external feedback}, models do not
+reliably improve their own answers and often make them worse. Earlier gains, on
+their analysis, frequently came from oracle information leaking into the setup
+--- for instance, letting the system stop only when the answer was already
+right.
+
+Kamoi \emph{et al.}~\cite{kamoi2024critical} surveyed self-correction more
+broadly and reached a compatible conclusion: the question is not whether models
+can revise, but whether anything in the loop can \emph{tell them they are
+wrong}. Where a reliable external signal exists, correction works; where the
+model is the only judge, it tends not to.
+
+The implication for any multi-agent design is sharp. If a ``critic'' agent is
+simply another model expressing an opinion, it is subject to the same limit,
+and the extra call buys confidence rather than correctness. ARBITER takes this
+seriously at the level of code: a critic's verdict is recorded but never
+treated as ground truth, and Section~\ref{sec:gate} refuses to count it as
+actionable feedback at all.
+
+\section{Execution as the Verifier}
+
+AgentCoder~\cite{huang2023agentcoder} put executed tests inside the loop for
+code generation, with a separate agent designing tests and the results of
+running them driving revision. This is the strongest form of the external
+signal Huang \emph{et al.} identify as necessary: a failing assertion is not an
+opinion, and it names what failed.
+
+EvalPlus~\cite{liu2023evalplus} is relevant for a different reason. It showed
+that the standard code benchmarks under-test their problems, so models were
+being credited with solutions that more rigorous tests reject. A benchmark's
+verifier is itself a measuring instrument, and a weak one flatters whatever it
+measures --- a lesson this project met first-hand, in Section~5.6.
+
+\section{Role-Specialised Multi-Agent Frameworks}
+
+AutoGen~\cite{wu2023autogen} provides conversable agents that solve tasks by
+talking to one another. MetaGPT~\cite{hong2023metagpt} encodes software-company
+roles --- product manager, architect, engineer --- as agents passing structured
+documents. ChatDev~\cite{qian2023chatdev} organises a similar cast into a
+waterfall of phases.
+
+These are powerful and general. They are also heavy, and their generality works
+against measurement: when a framework can construct arbitrary conversations, it
+becomes difficult to attribute an outcome to any particular design decision.
+ARBITER deliberately uses none of them. Roles are selected from a fixed library
+and never invented at runtime, because a runtime-invented role is unbounded and
+cannot be evaluated.
+
+\section{Compute-Matched Comparison}
+
+Tran and Kiela~\cite{tran2025compute} asked what happens when the comparison
+between single-agent and multi-agent systems holds the number of reasoning
+tokens constant. Their answer was that the multi-agent advantage largely
+disappears: a single agent given the same budget, spent on repeated sampling
+with a vote, matches or exceeds multi-agent systems on reasoning tasks. Their
+conclusion is that reported multi-agent gains are better explained by
+unaccounted computation than by architecture.
+
+This is the methodological pivot of the present project. A multi-agent system
+that makes five model calls where a baseline makes one will, unsurprisingly, do
+better --- and that observation says nothing about whether the \emph{structure}
+helped. The appropriate control is not ``one call'' but ``the same spend''.
+
+\section{Adaptive Orchestration}
+
+Static workflows spend the same effort on an easy task and a hard one. Adaptive
+orchestration proposes to choose the workflow per task; the recent
+survey~\cite{survey2026workflow} covers the subfield's progression from static
+templates to runtime-constructed graphs. The justification offered is
+consistently about efficiency: do not pay for machinery a task does not need.
+
+That justification implies a specific experiment --- compare against a single
+agent at equal spend --- and that experiment is the one the subfield does not
+generally run. This is not a criticism of the idea; adaptivity may well pay.
+It is an observation that the claim is, at present, largely untested in the
+form it is made.
+
+\section{Failure Taxonomies}
+
+Cemri \emph{et al.}~\cite{cemri2025mast} asked why multi-agent systems fail and
+produced MAST, an empirically grounded taxonomy. Two of its categories shaped
+this implementation directly. \emph{Step repetition} --- the loop regenerating
+work it has already produced --- is the most common single failure mode in
+their analysis, and ARBITER detects it by hashing every attempt. \emph{Incorrect
+verification} covers a reviewer accepting a wrong solution, which is precisely
+the false-accept rate RQ3 measures. Section~6.6 classifies this project's own
+failures against the taxonomy.
+
+\section{Benchmarks and Verifier Strength}
+
+The three families in this project were chosen because their verifiers differ,
+not because they are three popular datasets. MBPP~\cite{austin2021mbpp} with the
+EvalPlus test suites gives executed unit tests, which identify which named check
+failed. Spider~\cite{yu2018spider} established execution-accuracy evaluation for
+text-to-SQL, where a query is correct if it returns the right rows --- an
+objective signal, but one that says nothing about which clause was wrong.
+GSM8K~\cite{cobbe2021gsm8k} supplies arithmetic word problems checkable only by
+their final answer, with no usable intermediate signal at all.
+
+That ordering --- strong, medium, weak --- is the independent variable in RQ2.
+
+\section{Prior Art and the Research Gap}
+\label{sec:gap}
+
+Table~\ref{tab:priorart} places the work above against the two properties this
+project cares about: whether the system is evaluated at matched compute, and
+whether the amount of refinement responds to how informative the feedback
+actually is.
+
+\begin{table}[htbp]
+\centering
+\caption{Prior art against the two properties this project tests. ``Feedback-aware
+effort'' means the system varies how much it refines according to the quality of
+the signal it is getting back, rather than according to a fixed schedule.}
+\label{tab:priorart}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.0cm}
+                              >{\raggedright\arraybackslash}X
+                              >{\centering\arraybackslash}p{2.1cm}
+                              >{\centering\arraybackslash}p{2.1cm}@{}}
+\toprule
+\textbf{Work} & \textbf{Contribution} & \textbf{Compute-matched} &
+\textbf{Feedback-aware effort}\\
+\midrule
+Self-Refine~\cite{madaan2023selfrefine}   & Self-critique and revise & No & No\\
+Reflexion~\cite{shinn2023reflexion}       & Verbal memory of failures & No & No\\
+AgentCoder~\cite{huang2023agentcoder}     & Executed tests in the loop & No & No\\
+AutoGen~\cite{wu2023autogen}              & Conversable agent framework & No & No\\
+MetaGPT~\cite{hong2023metagpt}            & Role-specialised pipeline & No & No\\
+ChatDev~\cite{qian2023chatdev}            & Phase-structured agent team & No & No\\
+Adaptive orchestration~\cite{survey2026workflow}
+                                          & Per-task workflow selection & Rarely & Partly\\
+Huang \emph{et al.}~\cite{huang2024selfcorrect}
+                                          & Limits of self-correction & n/a & n/a\\
+Tran and Kiela~\cite{tran2025compute}     & Compute-matched comparison & \textbf{Yes} & No\\
+\midrule
+\textbf{This project} & Signal-gated refinement, measured at matched budget
+                                          & \textbf{Yes} & \textbf{Yes}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Two gaps follow from the table.
+
+\textbf{Gap 1 --- the missing control.} Adaptive orchestration is argued for on
+efficiency grounds and is not generally compared against a single agent at
+equal spend. Objective~3 supplies that comparison.
+
+\textbf{Gap 2 --- nobody gates on the signal.} Every refinement system in the
+table decides how much to refine from a fixed schedule or a planner's prior
+guess about difficulty. None of them reads what the verifier actually said and
+asks whether another revision is worth the call. Yet that is precisely what the
+combination of Huang \emph{et al.} and Tran and Kiela implies: refinement helps
+when there is real external feedback, and independent sampling is the better
+use of the budget when there is not. Objective~4 and the mechanism in
+Section~\ref{sec:gate} address this gap.
+
+\chaptersummary
+The literature establishes that refinement helps when an external verifier
+supplies the signal, that a model reviewing itself is not such a verifier, and
+that holding compute equal removes much of the reported multi-agent advantage.
+Adaptive orchestration is advocated for efficiency but seldom compute-tested,
+and no reviewed system varies its refinement effort according to how
+informative the feedback it received actually was. Those two gaps define the
+requirements set out in the next chapter.

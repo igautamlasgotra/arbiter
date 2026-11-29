@@ -1,0 +1,164 @@
+{
+  "n_runs": 558,
+  "n_tasks": 60,
+  "n_seeds": 3,
+  "by_condition": {
+    "A": {
+      "n": 180,
+      "pass_rate": 0.7777777777777778,
+      "mean_tokens": 367.3666666666667,
+      "tokens_per_solve": 472.3285714285714
+    },
+    "A+": {
+      "n": 5,
+      "pass_rate": 0.8,
+      "mean_tokens": 407.8,
+      "tokens_per_solve": 509.75
+    },
+    "B": {
+      "n": 180,
+      "pass_rate": 0.8333333333333334,
+      "mean_tokens": 611.2444444444444,
+      "tokens_per_solve": 733.4933333333333
+    },
+    "C": {
+      "n": 13,
+      "pass_rate": 1.0,
+      "mean_tokens": 253.3846153846154,
+      "tokens_per_solve": 253.3846153846154
+    },
+    "D": {
+      "n": 180,
+      "pass_rate": 0.8888888888888888,
+      "mean_tokens": 1034.7833333333333,
+      "tokens_per_solve": 1164.13125
+    }
+  },
+  "by_family": {
+    "code": {
+      "A": {
+        "n": 60,
+        "pass_rate": 0.95,
+        "mean_tokens": 196.21666666666667,
+        "tokens_per_solve": 206.5438596491228
+      },
+      "A+": {
+        "n": 2,
+        "pass_rate": 1.0,
+        "mean_tokens": 266.0,
+        "tokens_per_solve": 266.0
+      },
+      "B": {
+        "n": 60,
+        "pass_rate": 1.0,
+        "mean_tokens": 238.16666666666666,
+        "tokens_per_solve": 238.16666666666666
+      },
+      "C": {
+        "n": 9,
+        "pass_rate": 1.0,
+        "mean_tokens": 182.88888888888889,
+        "tokens_per_solve": 182.88888888888889
+      },
+      "D": {
+        "n": 60,
+        "pass_rate": 1.0,
+        "mean_tokens": 694.8333333333334,
+        "tokens_per_solve": 694.8333333333334
+      }
+    },
+    "math": {
+      "A": {
+        "n": 60,
+        "pass_rate": 0.5333333333333333,
+        "mean_tokens": 347.4,
+        "tokens_per_solve": 651.375
+      },
+      "A+": {
+        "n": 2,
+        "pass_rate": 0.5,
+        "mean_tokens": 454.0,
+        "tokens_per_solve": 908.0
+      },
+      "B": {
+        "n": 60,
+        "pass_rate": 0.5833333333333334,
+        "mean_tokens": 867.2666666666667,
+        "tokens_per_solve": 1486.7428571428572
+      },
+      "C": {
+        "n": 2,
+        "pass_rate": 1.0,
+        "mean_tokens": 267.0,
+        "tokens_per_solve": 267.0
+      },
+      "D": {
+        "n": 60,
+        "pass_rate": 0.75,
+        "mean_tokens": 1242.35,
+        "tokens_per_solve": 1656.4666666666667
+      }
+    },
+    "sql": {
+      "A": {
+        "n": 60,
+        "pass_rate": 0.85,
+        "mean_tokens": 558.4833333333333,
+        "tokens_per_solve": 657.0392156862745
+      },
+      "A+": {
+        "n": 1,
+        "pass_rate": 1.0,
+        "mean_tokens": 599.0,
+        "tokens_per_solve": 599.0
+      },
+      "B": {
+        "n": 60,
+        "pass_rate": 0.9166666666666666,
+        "mean_tokens": 728.3,
+        "tokens_per_solve": 794.5090909090909
+      },
+      "C": {
+        "n": 2,
+        "pass_rate": 1.0,
+        "mean_tokens": 557.0,
+        "tokens_per_solve": 557.0
+      },
+      "D": {
+        "n": 60,
+        "pass_rate": 0.9166666666666666,
+        "mean_tokens": 1167.1666666666667,
+        "tokens_per_solve": 1273.2727272727273
+      }
+    }
+  },
+  "gate": [],
+  "comparisons": {
+    "D vs A+": {
+      "p_value": 1.0,
+      "only_first": 1,
+      "only_second": 0,
+      "n_pairs": 5
+    },
+    "D vs A": {
+      "p_value": 1.9073486328125e-06,
+      "only_first": 20,
+      "only_second": 0,
+      "n_pairs": 180
+    },
+    "B vs A+": {
+      "p_value": null,
+      "only_first": 0,
+      "only_second": 0,
+      "n_pairs": 5
+    }
+  },
+  "failures": {
+    "no_termination_within_budget": 44,
+    "step_repetition": 21,
+    "gave_up_at_zero": 13,
+    "incorrect_verification": 11,
+    "resource_exhaustion": 1,
+    "premature_termination": 1
+  }
+}

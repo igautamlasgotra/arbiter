@@ -1,0 +1,263 @@
+\chapter{Implementation and Testing}
+
+This chapter covers the tools used, the parts of the implementation worth
+defending, the four defects the work uncovered, and how the system is tested.
+
+\section{Languages, Tools and Technologies}
+
+The system is about 2{,}000 lines of Python 3.10 with no agent framework.
+Pydantic v2 enforces the shared contracts, and the same JSON schemas are handed
+to the model so structured output is enforced by the API rather than requested
+politely in a prompt --- malformed JSON stops being a failure mode that has to
+be handled. FastAPI with Uvicorn serves the interface; the browser client is
+plain HTML, CSS and JavaScript with no build step, because the page is served
+by the same single function that runs the orchestrator and a bundler between
+them would be one more thing to drift. SQLite backs the SQL family. SciPy
+supplies the exact paired test. Table~\ref{tab:environment} lists the full
+environment.
+
+The Gemini provider is written against the REST API rather than the vendor SDK:
+it gives exact control over the request body, which the cache key depends on,
+direct access to reported token counts, which the budget governor needs, and
+one less dependency whose upgrade can change behaviour mid-study.
+
+\section{Coding Standards}
+
+Modules are small and single-purpose; the longest is under 250 lines. Public
+functions carry type annotations, validated by Pydantic at the boundaries. The
+convention that mattered most concerns comments: a comment explains \emph{why}
+a decision was taken, and particularly why an obvious alternative was rejected,
+because six months later the code says what it does and nothing says why it is
+not something simpler.
+
+\section{Project Scheduling}
+
+\begin{table}[htbp]
+\centering
+\caption{Project schedule, as executed.}
+\label{tab:schedule}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.3cm}
+                              >{\raggedright\arraybackslash}p{2.6cm}
+                              >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Phase} & \textbf{Dates} & \textbf{Work}\\
+\midrule
+Phase 0 & 22--28 Sep & Literature survey, prior-art matrix, research gap,
+  architecture and evaluation design, frozen data contracts\\
+Phase 1 & 29 Sep -- 10 Oct & Loop, budget governor, provider layer and cache,
+  sandbox, code and maths validators, test designer, baselines A/A+/B/C, web
+  interface\\
+Mid-sem review & 19--21 Oct & Demonstration of the loop and first comparative
+  figures\\
+Phase 2 & 11 Oct -- 29 Nov & Adaptive planner, SQL family and its validator,
+  the signal gate, the frozen benchmark, statistics and failure classification\\
+Phase 3 & 29 Nov -- 4 Dec & Frozen sweep, results, interface rebuild, report\\
+Final & 7--11 Dec & Report, demonstration and viva\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Notable Implementation Details}
+
+\subsection{Execution Is the Verifier}
+
+\code{validators/python\_exec.py} contains no language model. It concatenates
+the candidate solution, the task's tests and a harness, runs the result in a
+fresh interpreter, and reports which named checks passed. The score is the
+fraction passing, so the loop can see improvement; without partial credit the
+no-improvement stop condition cannot fire meaningfully. That subprocess is the
+external feedback signal the entire refinement loop depends on, and everything
+the loop achieves on the code family is attributable to it rather than to any
+agent.
+
+\subsection{Rotation, Pacing and Caching}
+
+A full sweep is several thousand calls against a free tier. The router checks
+an on-disk cache keyed on the complete request first, so a repeated call costs
+nothing; rotates round-robin across the configured keys, so three free-tier
+accounts behave as one with three times the allowance; paces itself to stay
+inside the per-minute allowance, the interval scaling with the number of keys;
+and charges every call to the run's budget. Cached responses are counted
+separately and reported, so a rehearsed demonstration can never be presented as
+a fresh run.
+
+\subsection{Streaming Without Coupling}
+
+The orchestrator takes an optional callback and knows nothing else about any
+interface. The web layer runs a task in a worker thread, pushes each trace
+event onto a queue, and serves them as Server-Sent Events; the batch runner
+leaves the callback unset. One consequence matters for the demonstration: the
+hosted page and the laptop run the \emph{same} loop, so what a panel sees
+cannot drift away from what is measured.
+
+\section{Security of the Execution Boundary}
+\label{sec:security}
+
+Generated code runs in a separate process with no inherited environment --- it
+cannot read an API key --- in a temporary working directory, under a
+wall-clock timeout, with POSIX resource limits where the platform provides
+them. Windows has no \code{resource} module, so CPU and memory limits are
+unavailable there and only the timeout applies; this is a real weakness of
+running the benchmark on Windows and is recorded as a limitation rather than
+glossed over. The SQL validator opens its database read-only, refuses anything
+but a read query, and aborts a query on instructions executed rather than on
+elapsed time, so the limit is identical on every machine.
+
+A public URL that executes model-written Python is a remote shell. The hosted
+deployment therefore requires a token, carried in the demonstration link, for
+any live run. Without it a visitor still gets the full interface, the offline
+provider and replay of stored runs --- everything needed to see how the system
+behaves --- and cannot execute code or spend quota. The gate is covered by
+tests, not merely by configuration.
+
+\section{Defects Found and Fixed}
+\label{sec:defects}
+
+Four defects are worth recording because each was found by measurement rather
+than by reading code, and three of them changed the design.
+
+\subsection{The Adaptive Condition Was Silently the One-Shot Baseline}
+
+On a task where B and C both succeeded, D failed --- the adaptive condition
+losing to the fixed one it is supposed to improve on. The planner's reasoning
+was sound: it correctly observed that a code task has a strong automatic
+verifier and therefore does not need a critic. But it also requested
+\code{max\_iterations = 1}, on every code task, every time. D generated once,
+discarded the executed-test feedback it had just called trustworthy, and
+collapsed into condition A. It could not have beaten B, by construction.
+
+The defect was in what we told it. The prompt asked for cost-awareness without
+saying that \textbf{roles and iterations do not cost the same way}: a role
+spends a call on every task whether needed or not, whereas an iteration costs
+nothing unless the attempt fails, because the budget is a ceiling and the loop
+stops the moment the solution passes. Allowing four iterations on a task solved
+at the first attempt costs exactly what allowing one costs, so refusing an
+iteration is never the cheaper choice. The prompt now states that distinction
+--- strict with roles, generous with iterations --- with a floor behind it, set
+higher where the verifier is strong. D now solves the task that exposed the bug.
+
+\subsection{A Solution Was Penalised for What Its Function Was Called}
+
+Verifying the new benchmark against its own reference solutions --- a check
+that exists because of this class of problem --- showed one code task scoring
+0.75 with the official MBPP+ answer. The task's function is named
+\code{check\_occurences}. The test harness collects every global beginning
+\code{check\_} and calls it with no arguments, so the solution's own function
+was collected as a fourth test case, called wrongly, and recorded as a failure.
+A correct solution was capped at 0.75 because of its name. The harness now
+requires a check to take no arguments, which is true of a test by contract and
+false of solution code that happens to share the prefix.
+
+\subsection{A Rate Limit Was Read as a Spent Daily Quota}
+
+The first attempt at the full sweep reported itself complete in thirty seconds
+with 996 rows. 905 of them were failures with zero model calls.
+
+Google returns HTTP 429 for both a per-minute rate limit and an exhausted daily
+quota, and the two must be handled oppositely: wait a few seconds, or retire
+the key for the day. The original code distinguished them by searching the
+response text for the word ``quota'' --- but the per-minute message contains
+that word too (``Quota exceeded for quota metric\ldots''). The first burst of
+requests that outran the free tier's per-minute allowance therefore retired the
+only key available, and every task-run after it failed instantly.
+
+Two separate faults made this worse than a wasted afternoon. The loop caught
+\emph{every} exception around a model call and recorded it as a failed run, so
+an infrastructure failure was written into the dataset as an experimental
+outcome. And the planner's fallback did the same, which would have run
+condition D with its planner disabled --- an adaptive condition measured
+without its adaptation, which looks like data rather than like a broken run.
+
+The fix has three parts. The 429 is now classified on the quota identifier
+Google supplies in the error body, where a daily limit contains \code{PerDay}
+and a per-minute limit \code{PerMinute}; an unrecognised 429 is treated as
+retryable, because waiting on a live key costs seconds and retiring one costs
+the sweep. Quota exhaustion now propagates to the runner, which checkpoints and
+stops, instead of being recorded. And the runner no longer counts a run that
+ended in \code{error} as completed, so resuming retries it rather than baking
+the failure in permanently. The 905 contaminated rows were removed to an audit
+file with the reason attached, not deleted.
+
+\subsection{Cycle Detection Was Biased Against Our Own Condition}
+
+Condition E re-sampled a maths task, drew an identical answer by chance, and
+the run halted after two of its five permitted iterations --- because repeated
+output triggers cycle detection. That rule is correct for refinement, where
+regenerating the same output from the same feedback means the loop is stuck. It
+is wrong for an independent draw, which is a sample from a distribution with a
+mode, and condition A+ draws duplicates freely without penalty. Left in place,
+it would have truncated our own proposed condition relative to the baseline it
+is compared against. Cycle detection now applies only to refinement attempts,
+and the re-sampling seed is offset by a large prime rather than by one, because
+adjacent seeds returned identical answers where distant ones did not.
+
+\section{Testing}
+
+\subsection{Approach}
+
+Testing is in four layers, all offline and requiring no API key, so correctness
+is checkable without spending quota: \emph{unit} tests over validators,
+budget arithmetic and the gate; \emph{contract} tests over the frozen schemas;
+\emph{integration} tests that drive the whole loop against a scripted provider
+that returns a wrong first answer and a correct second one; and \emph{protocol}
+tests that assert the properties the comparison depends on --- that A+ never
+consults the validator to choose, that the metrics module refuses to aggregate
+offline runs, that the demonstration-token gate holds.
+
+The suite has 90 tests and runs in about four seconds.
+
+\subsection{Representative Test Cases}
+
+\begin{table}[htbp]
+\centering
+\caption{Representative test cases. The last four are regression tests for the
+defects in Section~\ref{sec:defects}.}
+\label{tab:tests}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{5.4cm}
+                              >{\raggedright\arraybackslash}X
+                              >{\centering\arraybackslash}p{1.1cm}@{}}
+\toprule
+\textbf{Test case} & \textbf{Expected result} & \textbf{Status}\\
+\midrule
+Code solution failing one of two checks & score 0.5, failing check named in the
+  feedback & Pass\\
+Generated code with an infinite loop & killed at the timeout, reported as a
+  timeout not a crash & Pass\\
+Sandbox environment isolation & subprocess cannot read the parent's
+  environment variables & Pass\\
+Gold SQL query for all 20 SQL tasks & every one passes its own validator & Pass\\
+SQL write attempt (\code{DELETE}) & refused before execution; database
+  unchanged & Pass\\
+SQL rows returned in a different order & correct unless the reference query
+  has \code{ORDER BY} & Pass\\
+Runaway SQL cross join & aborted on instruction count, not left running & Pass\\
+Unlocalised verdict with a live gate & $I = 0$, decision is re-sample & Pass\\
+Localised verdict, repeated identical feedback & $I = 0$, decision is
+  re-sample despite $\ell = 1$ & Pass\\
+Gate with $\tau = 0$ / $\tau > 1$ & reduces to condition B / condition A+ & Pass\\
+Critic verdict offered to the gate & contributes zero localisation & Pass\\
+Budget-matched baseline & never calls the validator before fixing its answer &
+  Pass\\
+Metrics over offline-provider runs & refuses to aggregate them & Pass\\
+Live run without the demonstration token & rejected with HTTP 401 & Pass\\
+Benchmark digest against its manifest & SHA-256 matches; 60 tasks, 7/7/6 per
+  stratum & Pass\\
+Solution function named \code{check\_*} & not counted as a test case & Pass\\
+Per-minute 429 & classified retryable, key not retired & Pass\\
+Exhausted daily quota & propagates to the runner; no row written & Pass\\
+Run ending in \code{error} & not treated as completed on resume & Pass\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\chaptersummary
+This chapter described an implementation deliberately kept small enough to
+reason about, the execution boundary that lets it run model-written code
+safely, and the four defects measurement uncovered --- an adaptive condition
+that had silently become the one-shot baseline, a correct solution penalised
+for its function's name, a rate limit misread as a spent quota that wrote 905
+failures into the dataset, and a termination rule that was unfairly truncating
+our own proposed condition. Each is covered by a regression test in a suite of
+90. The next chapter reports what the system measured.
