@@ -22,6 +22,7 @@ from arbiter.core.schemas import Task
 from arbiter.core.state import Budget
 from arbiter.llm.router import AllKeysExhaustedError, LLMRouter
 from arbiter.orchestrator.baselines import run_single_budget_matched
+from arbiter.orchestrator.gate import DEFAULT_TAU
 from arbiter.orchestrator.loop import run_task
 
 DATASET_DIR = Path(__file__).parent / "datasets"
@@ -36,7 +37,14 @@ def load_tasks(name: str) -> list[Task]:
 
 
 def completed_keys(out: Path) -> set[tuple[str, str, int]]:
-    """(task_id, condition, seed) triples already on disk."""
+    """(task_id, condition, seed) triples already on disk and usable.
+
+    A run that ended in `error` is not a completed task-run: it is a run that
+    did not happen, usually because the provider failed. Treating it as done
+    would bake an infrastructure failure into the results permanently, since
+    resuming would skip over it forever. Those rows are therefore ignored here
+    and retried on the next invocation.
+    """
     if not out.exists():
         return set()
     done = set()
@@ -47,6 +55,8 @@ def completed_keys(out: Path) -> set[tuple[str, str, int]]:
             r = json.loads(line)
         except json.JSONDecodeError:
             continue  # tolerate a torn final line from a killed run
+        if r.get("stop_reason") == "error":
+            continue
         done.add((r["task_id"], r["condition"], r.get("seed", 0)))
     return done
 
@@ -77,6 +87,19 @@ def completed_runs(out: Path) -> list[dict]:
     return rows
 
 
+def condition_label(condition: str, tau: float) -> str:
+    """How a run is recorded, and therefore what resuming treats as done.
+
+    An ablation run of condition E at a non-default threshold is a different
+    experimental condition from E itself, so it gets its own label. Without
+    this the resume logic would see the main E run on a task and skip the
+    ablation point for it.
+    """
+    if condition == "E" and abs(tau - DEFAULT_TAU) > 1e-9:
+        return f"E@{tau:.2f}"
+    return condition
+
+
 def run_sweep(
     tasks: Iterable[Task],
     router: LLMRouter,
@@ -85,6 +108,7 @@ def run_sweep(
     out: Path,
     adaptive: bool = False,
     budget: Budget | None = None,
+    tau: float = DEFAULT_TAU,
 ) -> dict:
     done = completed_keys(out)
     tasks = list(tasks)
@@ -93,8 +117,9 @@ def run_sweep(
 
     for seed in seeds:
         for condition in conditions:
+            label = condition_label(condition, tau)
             for task in tasks:
-                key = (task.task_id, condition, seed)
+                key = (task.task_id, label, seed)
                 if key in done:
                     skipped += 1
                     continue
@@ -122,7 +147,9 @@ def run_sweep(
                             seed=seed,
                             adaptive=adaptive or condition == "D",
                             budget=budget.model_copy() if budget else None,
+                            tau=tau,
                         )
+                        state.condition = label
                 except AllKeysExhaustedError as exc:
                     print(f"\n!! {exc}")
                     print(f"   progress saved to {out}; rerun this command to resume.")
@@ -135,11 +162,13 @@ def run_sweep(
                 state.append_jsonl(out)
                 ran += 1
                 mark = "PASS" if state.best_score >= 1.0 else "fail"
+                extra = f" resamples={state.resample_count}" if state.resample_count else ""
                 print(
-                    f"  [{ran + skipped}/{total}] {task.task_id} {condition} s{seed}: "
+                    f"  [{ran + skipped}/{total}] {task.task_id} {label} s{seed}: "
                     f"{mark} score={state.best_score:.2f} "
                     f"iters={state.iteration} calls={state.llm_calls} "
-                    f"tok={state.tokens_used} stop={state.stop_reason.value if state.stop_reason else '?'}"
+                    f"tok={state.tokens_used}{extra} "
+                    f"stop={state.stop_reason.value if state.stop_reason else '?'}"
                 )
 
     return {"ran": ran, "skipped": skipped, "failed": failed, "halted": False}
@@ -154,15 +183,37 @@ def main() -> None:
     ap.add_argument("--adaptive", action="store_true")
     ap.add_argument("--max-tokens", type=int, default=60_000)
     ap.add_argument("--no-cache", action="store_true")
+    ap.add_argument(
+        "--tau",
+        type=float,
+        default=DEFAULT_TAU,
+        help="condition E threshold; non-default values are recorded as E@<tau>",
+    )
+    # Filters, so a long sweep can be run a family or a handful of tasks at a
+    # time. They narrow what is attempted; they never change how a task runs,
+    # so a sweep assembled from several filtered invocations is identical to
+    # one unfiltered invocation.
+    ap.add_argument("--family", nargs="+", default=None, choices=["code", "sql", "math"])
+    ap.add_argument("--task", nargs="+", default=None, help="explicit task ids")
+    ap.add_argument("--limit", type=int, default=None, help="first N tasks after filtering")
     args = ap.parse_args()
 
     out = Path(args.out) if args.out else TRACE_DIR / f"{args.dataset}.jsonl"
     router = build_router(cache_enabled=not args.no_cache)
     tasks = load_tasks(args.dataset)
 
+    if args.family:
+        tasks = [t for t in tasks if t.family.value in set(args.family)]
+    if args.task:
+        tasks = [t for t in tasks if t.task_id in set(args.task)]
+    if args.limit is not None:
+        tasks = tasks[: args.limit]
+    if not tasks:
+        raise SystemExit("no tasks left after filtering")
+
     print(
         f"dataset={args.dataset} tasks={len(tasks)} "
-        f"conditions={args.conditions} seeds={args.seeds} -> {out}"
+        f"conditions={args.conditions} seeds={args.seeds} tau={args.tau} -> {out}"
     )
     summary = run_sweep(
         tasks,
@@ -172,6 +223,7 @@ def main() -> None:
         out,
         adaptive=args.adaptive,
         budget=Budget(max_tokens=args.max_tokens),
+        tau=args.tau,
     )
     print(f"\n{summary} | router {router.stats}")
 

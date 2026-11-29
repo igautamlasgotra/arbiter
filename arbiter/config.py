@@ -20,6 +20,12 @@ TRACE_DIR = Path(os.getenv("ARBITER_TRACE_DIR", "traces"))
 
 _KEY_LABELS = ("gautam", "chirag", "aniket")
 
+# The free tier allows roughly fifteen requests per minute per key, so one call
+# every four seconds per key stays just inside it. Measured, not guessed: the
+# first sweep ran flat out, tripped the per-minute limit within a minute, and
+# (because of a separate misreading of the 429) retired the key for the day.
+FREE_TIER_SECONDS_PER_CALL = float(os.getenv("ARBITER_SECONDS_PER_CALL", "4.2"))
+
 
 def _keys() -> list[str]:
     raw = os.getenv("ARBITER_GEMINI_KEYS", "")
@@ -54,4 +60,10 @@ def build_router(
         GeminiProvider(k, model, label=_KEY_LABELS[i] if i < len(_KEY_LABELS) else f"key{i}")
         for i, k in enumerate(keys)
     ]
-    return LLMRouter(providers, cache)
+    # Pace the experiment runner under the free tier's per-minute allowance.
+    # The limit applies per key and the router round-robins, so the interval
+    # scales with how many keys are configured: adding a teammate's key makes
+    # the sweep proportionally faster without any other change.
+    return LLMRouter(
+        providers, cache, min_interval_seconds=FREE_TIER_SECONDS_PER_CALL / len(keys)
+    )

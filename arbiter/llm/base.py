@@ -36,7 +36,15 @@ class LLMError(Exception):
 
 
 class RateLimitError(LLMError):
-    """429 / per-minute limit. Retryable after a wait, or rotate the key."""
+    """429 / per-minute limit. Retryable after a wait, or rotate the key.
+
+    `retry_after` carries the provider's own RetryInfo when it sends one, so the
+    router waits as long as the provider asked rather than guessing.
+    """
+
+    def __init__(self, message: str, retry_after: Optional[float] = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 class QuotaExhaustedError(LLMError):

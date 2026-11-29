@@ -38,15 +38,27 @@ class LLMRouter:
         self,
         providers: Sequence[LLMProvider],
         cache: Optional[ResponseCache] = None,
-        max_retries: int = 3,
+        max_retries: int = 6,
         backoff_seconds: float = 2.0,
+        min_interval_seconds: float = 0.0,
     ) -> None:
         if not providers:
             raise ValueError("LLMRouter needs at least one provider")
         self.providers = list(providers)
         self.cache = cache or ResponseCache()
+        # Six attempts rather than three. A free-tier per-minute limit needs a
+        # wait measured in tens of seconds, and three attempts with a doubling
+        # two-second backoff gives up after six -- so a sweep would abandon
+        # work that waiting slightly longer would have completed.
         self.max_retries = max_retries
         self.backoff_seconds = backoff_seconds
+        # Pacing. Asking forgiveness for rate limits after the fact is far
+        # slower than not provoking them: a sweep of several thousand calls
+        # that runs flat out spends most of its time in backoff. The interval
+        # is set by config.build_router from the number of keys available,
+        # since the limit applies per key and the router round-robins.
+        self.min_interval_seconds = min_interval_seconds
+        self._last_call_at = 0.0
         self._exhausted: set[int] = set()
         self._cycle = itertools.cycle(range(len(self.providers)))
 
@@ -68,6 +80,17 @@ class LLMRouter:
                 return idx, self.providers[idx]
         idx = live[0]
         return idx, self.providers[idx]
+
+    # ---- pacing ------------------------------------------------------
+
+    def _pace(self) -> None:
+        """Hold the aggregate request rate under the configured interval."""
+        if self.min_interval_seconds <= 0:
+            return
+        gap = time.monotonic() - self._last_call_at
+        if gap < self.min_interval_seconds:
+            time.sleep(self.min_interval_seconds - gap)
+        self._last_call_at = time.monotonic()
 
     # ---- main entry point -------------------------------------------
 
@@ -105,6 +128,7 @@ class LLMRouter:
         last_error: Optional[Exception] = None
         for attempt in range(self.max_retries):
             idx, provider = self._next_provider()
+            self._pace()
             try:
                 resp = provider.generate(
                     prompt,
@@ -121,7 +145,13 @@ class LLMRouter:
                 continue
             except RateLimitError as exc:
                 last_error = exc
-                time.sleep(self.backoff_seconds * (2**attempt))
+                # Wait as long as the provider asked, when it says. Its own
+                # RetryInfo is better information than any backoff curve we
+                # could invent, and ignoring it just earns another 429.
+                wait = getattr(exc, "retry_after", None)
+                if not wait:
+                    wait = self.backoff_seconds * (2**attempt)
+                time.sleep(min(float(wait), 90.0))
                 continue
             except TransientError as exc:
                 last_error = exc

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from arbiter.core.schemas import Family, Task, WorkflowSpec
 from arbiter.core.state import RunState
-from arbiter.llm.router import LLMRouter
+from arbiter.llm.router import AllKeysExhaustedError, LLMRouter
 
 PLAN_SCHEMA = {
     "type": "object",
@@ -78,6 +78,13 @@ def plan_adaptive(task: Task, router: LLMRouter, state: RunState) -> WorkflowSpe
         import json
 
         data = json.loads(resp.text)
+    except AllKeysExhaustedError:
+        # The fallback below is the right answer to a malformed plan and the
+        # wrong answer to no API quota. Falling back here would have condition
+        # D quietly run the default workflow on every remaining task, so the
+        # adaptive condition would be measured without its planner and the
+        # result would look like data rather than like a broken run.
+        raise
     except Exception as exc:
         # planning must never sink a run; fall back to the safe default
         state.record("error", summary=f"planner fell back: {exc}"[:200])

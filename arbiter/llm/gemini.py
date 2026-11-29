@@ -10,6 +10,7 @@ Deliberately not using the google-genai SDK. Reasons:
 
 from __future__ import annotations
 
+import json
 import time
 from typing import Any, Optional
 
@@ -24,6 +25,56 @@ from arbiter.llm.base import (
 )
 
 API_ROOT = "https://generativelanguage.googleapis.com/v1beta/models"
+
+
+def _classify_429(body: str) -> tuple[str, Optional[float], str]:
+    """Tell a per-minute rate limit apart from a spent daily quota.
+
+    This distinction decides whether a key is retried in a few seconds or
+    retired for the rest of the day, and getting it wrong is expensive in both
+    directions. It was wrong here, in a way worth recording: the original
+    check searched the response text for the word "quota" and treated a hit as
+    daily exhaustion. Google's per-*minute* message also contains that word
+    ("Quota exceeded for quota metric ..."), so the first burst of requests
+    that outran the free tier's requests-per-minute allowance retired the only
+    key available, and every task-run after it was recorded as a failure. 905
+    of 996 rows in the first sweep were that one misreading.
+
+    The reliable signal is the quota id, not the prose: Google names the
+    offending limit in `error.details[].violations[].quotaId`, where a daily
+    limit contains "PerDay" and a per-minute limit contains "PerMinute".
+    Anything unrecognised is treated as a rate limit, because the cost of
+    waiting on a live key is a few seconds and the cost of retiring one is the
+    rest of the sweep.
+
+    Returns (kind, retry_after_seconds, short description).
+    """
+    try:
+        error = json.loads(body).get("error", {})
+    except (json.JSONDecodeError, AttributeError):
+        return "rate", None, "unparseable 429 body"
+
+    ids: list[str] = []
+    retry_after: Optional[float] = None
+    for detail in error.get("details", []) or []:
+        for violation in detail.get("violations", []) or []:
+            ids.append(
+                str(violation.get("quotaId") or violation.get("quotaMetric") or "")
+            )
+        delay = detail.get("retryDelay")
+        if isinstance(delay, str) and delay.endswith("s"):
+            try:
+                retry_after = float(delay[:-1])
+            except ValueError:
+                pass
+
+    joined = " ".join(ids)
+    lowered = joined.lower()
+    if "perday" in lowered or "per day" in error.get("message", "").lower():
+        return "daily", retry_after, joined or "per-day limit"
+    if "perminute" in lowered:
+        return "rate", retry_after, joined or "per-minute limit"
+    return "rate", retry_after, joined or "unattributed 429"
 
 
 class GeminiProvider:
@@ -86,13 +137,12 @@ class GeminiProvider:
         latency_ms = (time.perf_counter() - started) * 1000
 
         if resp.status_code == 429:
-            # Gemini returns 429 for both per-minute and per-day exhaustion.
-            # The body distinguishes them; getting this wrong means either
-            # hammering a dead key or discarding a usable one.
-            detail = resp.text.lower()
-            if "per day" in detail or "perday" in detail or "quota" in detail:
-                raise QuotaExhaustedError(f"{self.label}: daily quota exhausted")
-            raise RateLimitError(f"{self.label}: rate limited")
+            kind, retry_after, note = _classify_429(resp.text)
+            if kind == "daily":
+                raise QuotaExhaustedError(f"{self.label}: daily quota exhausted ({note})")
+            raise RateLimitError(
+                f"{self.label}: rate limited ({note})", retry_after=retry_after
+            )
         if resp.status_code >= 500:
             raise TransientError(f"{self.label}: http {resp.status_code}")
         if resp.status_code != 200:
