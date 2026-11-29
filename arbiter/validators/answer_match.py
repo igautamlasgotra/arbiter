@@ -55,5 +55,8 @@ def validate_answer(task: Task, solution: str) -> Verdict:
         ),
         validator="answer_match",
         is_objective=True,
-        evidence={"got": got, "expected": want},
+        # Localisation is zero and cannot be otherwise: this validator knows
+        # the final answer is wrong and nothing at all about which step made it
+        # wrong. The signal gate uses that to stop refining on this family.
+        evidence={"got": got, "expected": want, "localisation": 0.0},
     )
