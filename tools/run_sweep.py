@@ -51,9 +51,16 @@ PHASES: list[tuple[str, dict]] = [
     ("D", {"conditions": ["D"], "seeds": SEEDS}),
     ("A", {"conditions": ["A"], "seeds": SEEDS}),
     ("B", {"conditions": ["B"], "seeds": SEEDS}),
-    ("C", {"conditions": ["C"], "seeds": SEEDS}),
+    # E before C, deliberately. A sweep this size will not always finish in one
+    # day on a free tier, and when it stops the question is which rows exist.
+    # E is the condition this project contributes and B is its closest
+    # controlled comparison, so those two together are the minimum that makes
+    # the study reportable; C is a secondary baseline and the only source of
+    # the critic data for RQ3. The first attempt ran out of quota inside C and
+    # left E with no rows at all, which is the wrong thing to be missing.
     ("E", {"conditions": ["E"], "seeds": SEEDS}),
     ("A+", {"conditions": ["A+"], "seeds": SEEDS}),
+    ("C", {"conditions": ["C"], "seeds": SEEDS}),
     # Interior points of the tau ablation; the endpoints are B and A+.
     ("E@0.70", {"conditions": ["E"], "seeds": [0], "tau": 0.70,
                 "families": ["code", "math"]}),
