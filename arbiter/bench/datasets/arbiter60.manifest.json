@@ -1,0 +1,43 @@
+{
+  "benchmark": "ARBITER-60",
+  "seed": 20261129,
+  "sha256": "0e80247ae9808d93ae906c5afd5abba41d059abeefb30232908a6ba8abef180d",
+  "n_tasks": 60,
+  "per_family": 20,
+  "strata_quota": {
+    "easy": 7,
+    "medium": 7,
+    "hard": 6
+  },
+  "families": {
+    "code": {
+      "source": "MBPP+ (EvalPlus), Apache-2.0",
+      "difficulty_signal": "ast_nodes_in_reference_solution"
+    },
+    "sql": {
+      "source": "Chinook sample database (MIT) with Spider-style questions",
+      "difficulty_signal": "spider_component_count_of_gold_query"
+    },
+    "math": {
+      "source": "GSM8K test split (MIT)",
+      "difficulty_signal": "calculator_steps_in_reference_solution"
+    }
+  },
+  "strata_counts": {
+    "code": {
+      "easy": 7,
+      "medium": 7,
+      "hard": 6
+    },
+    "sql": {
+      "easy": 7,
+      "medium": 7,
+      "hard": 6
+    },
+    "math": {
+      "easy": 7,
+      "medium": 7,
+      "hard": 6
+    }
+  }
+}
