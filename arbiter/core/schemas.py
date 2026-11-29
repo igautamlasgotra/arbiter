@@ -119,6 +119,9 @@ class Action(str, Enum):
 
     ACCEPT = "accept"
     REFINE = "refine"
+    # Abandon the current trajectory and draw a fresh independent attempt.
+    # Condition E's alternative to refining; see arbiter/orchestrator/gate.py.
+    RESAMPLE = "resample"
     ADD_AGENT = "add_agent"
     ESCALATE = "escalate"
     STOP = "stop"

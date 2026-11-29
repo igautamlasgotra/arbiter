@@ -94,6 +94,10 @@ class RunState:
         self.best_score: float = -1.0
         self.best_content: Optional[str] = None
         self.stale_iterations = 0
+        # How many times condition E abandoned a refinement trajectory for a
+        # fresh sample. Reported so the gate's behaviour can be read off the
+        # results table and not only out of the traces.
+        self.resample_count = 0
         self._seen: set[str] = set()
 
         self.trace: list[TraceEvent] = []
@@ -139,14 +143,31 @@ class RunState:
             return StopReason.NO_IMPROVEMENT
         return None
 
-    def note_attempt(self, content: str, score: float) -> bool:
+    def note_attempt(
+        self, content: str, score: float, *, from_refinement: bool = True
+    ) -> bool:
         """Register an attempt. Returns True if it improved on the best so far.
 
         Also detects repeated identical outputs, which is MAST failure mode
         'step repetition' - the single most common multi-agent failure (17.1%).
+
+        That detection applies to *refinement* only, which is what
+        `from_refinement` distinguishes. A refinement loop that regenerates an
+        output it has already produced, from feedback it has already seen, is
+        genuinely stuck and must stop. An independent draw that happens to
+        coincide with an earlier one is not stuck: it is a sample from a
+        distribution with a mode, which is information about the model rather
+        than a pathology of the loop. Condition A+ draws duplicates freely, so
+        terminating condition E for the same event would have truncated its
+        budget relative to the baseline it is being compared against -- and
+        that was observed: a maths task re-sampled, drew the same answer, and
+        the run halted after two of its five permitted iterations.
+
+        The digest is still recorded either way, so a later refinement that
+        reproduces an earlier output is still caught.
         """
         digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
-        if digest in self._seen:
+        if digest in self._seen and from_refinement:
             self.stop_reason = StopReason.CYCLE_DETECTED
         self._seen.add(digest)
 
@@ -196,6 +217,7 @@ class RunState:
             "passed": bool(self.best_score >= 1.0),
             "best_score": self.best_score,
             "iterations": self.iteration,
+            "resamples": self.resample_count,
             "llm_calls": self.llm_calls,
             "cached_calls": self.cached_calls,
             "prompt_tokens": self.prompt_tokens,

@@ -66,9 +66,20 @@ def _task_block(task: Task) -> str:
 
 
 def generator(
-    task: Task, router: LLMRouter, state: RunState, feedback: Optional[str] = None
+    task: Task,
+    router: LLMRouter,
+    state: RunState,
+    feedback: Optional[str] = None,
+    *,
+    temperature: float = 0.0,
+    seed: Optional[int] = None,
 ) -> Solution:
-    """Produces a first attempt, or a revision when feedback is supplied."""
+    """Produces a first attempt, or a revision when feedback is supplied.
+
+    `temperature` and `seed` are overridable because condition E's re-sample
+    branch needs independent draws. Left at their defaults the call is
+    deterministic, which is what every other caller wants.
+    """
     system = (
         "You are a precise software engineer. You produce correct, minimal "
         "solutions and you follow output format requirements exactly."
@@ -87,8 +98,8 @@ def generator(
         state=state,
         system=system,
         schema=SOLUTION_SCHEMA,
-        temperature=0.0,
-        seed=state.seed,
+        temperature=temperature,
+        seed=state.seed if seed is None else seed,
     )
     return Solution.model_validate_json(resp.text)
 
