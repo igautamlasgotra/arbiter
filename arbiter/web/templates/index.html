@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,273 +8,156 @@
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
-<meta name="theme-color" content="#0f1115">
-<meta name="description" content="Adaptive multi-agent system: one agent solves a task, tools and other agents validate it, feedback returns, the work is revised under a hard budget.">
-<style>
-  :root{
-    --bg:#0f1115; --panel:#171a21; --panel2:#1d212a; --line:#2a2f3a;
-    --text:#e6e9ef; --muted:#8b93a7; --accent:#3ddc97; --accent2:#5b9dff;
-    --warn:#f0b429; --bad:#ff6b6b;
-  }
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--text);
-       font:14px/1.5 "Segoe UI",system-ui,sans-serif}
-  header{padding:14px 20px;border-bottom:1px solid var(--line);
-         display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
-  h1{margin:0;font-size:17px;letter-spacing:.5px}
-  h1 span{color:var(--accent)}
-  .tag{font-size:11px;color:var(--muted);border:1px solid var(--line);
-       padding:2px 7px;border-radius:10px}
-  main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;padding:16px;
-       align-items:start}
-  @media(max-width:900px){main{grid-template-columns:1fr}}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px}
-  label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
-  textarea,select,input{width:100%;background:var(--panel2);color:var(--text);
-       border:1px solid var(--line);border-radius:6px;padding:9px;font-size:13px;
-       font-family:inherit}
-  textarea{min-height:76px;resize:vertical}
-  .row{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;align-items:end}
-  .row>div{flex:1;min-width:120px}
-  button{background:var(--accent);color:#06281c;border:0;border-radius:6px;
-         padding:10px 18px;font-weight:700;cursor:pointer;font-size:13px}
-  button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
-  button:disabled{opacity:.45;cursor:not-allowed}
-  #timeline{margin-top:14px;display:flex;flex-direction:column;gap:8px}
-  .ev{border:1px solid var(--line);border-left:3px solid var(--muted);
-      border-radius:6px;padding:9px 12px;background:var(--panel2);
-      animation:in .25s ease}
-  @keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-  .ev .hd{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
-  .ev .role{font-weight:700;font-size:12px;letter-spacing:.4px;text-transform:uppercase}
-  .ev .t{margin-left:auto;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
-  .ev .sm{color:var(--muted);font-size:12px;margin-top:3px;white-space:pre-wrap}
-  .ev.plan{border-left-color:var(--accent2)} .ev.plan .role{color:var(--accent2)}
-  .ev.design_tests{border-left-color:#b085f5} .ev.design_tests .role{color:#b085f5}
-  .ev.generate{border-left-color:var(--text)}
-  .ev.validate{border-left-color:var(--warn)} .ev.validate .role{color:var(--warn)}
-  .ev.validate.ok{border-left-color:var(--accent)} .ev.validate.ok .role{color:var(--accent)}
-  .ev.decide{border-left-color:var(--muted)}
-  .hint{font-size:12px;color:var(--muted);margin:-2px 0 8px;line-height:1.45}
-  .ev.error{border-left-color:var(--bad)} .ev.error .role{color:var(--bad)}
-  .ev.unsupported{border-left-color:#d8a23a} .ev.unsupported .role{color:#d8a23a}
-  .ev.final{border-left-color:var(--accent);background:#15241d}
-  .pill{font-size:10px;padding:1px 6px;border-radius:9px;border:1px solid var(--line);
-        color:var(--muted)}
-  .m{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);
-     font-size:13px}
-  .m:last-child{border:0}
-  .m b{font-variant-numeric:tabular-nums}
-  pre{background:#0b0d11;border:1px solid var(--line);border-radius:6px;padding:11px;
-      overflow:auto;font-size:12px;margin:8px 0 0;max-height:300px}
-  .banner{padding:8px 12px;border-radius:6px;font-size:12px;margin-bottom:12px;display:none}
-  .banner.warn{background:#2a2213;border:1px solid #5a4718;color:var(--warn);display:block}
-  .banner.replay{background:#13202a;border:1px solid #1d4257;color:var(--accent2);display:block}
-</style>
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)">
+<meta name="description" content="Adaptive multi-agent refinement under a measured token budget: one agent solves a task, tools validate it, and a signal gate decides whether refining is still worth a call.">
+<link rel="stylesheet" href="/app.css">
+<script>
+  // Applied before first paint so a dark-mode reload never flashes white.
+  try {
+    var t = localStorage.getItem("arbiter-theme");
+    if (t) document.documentElement.setAttribute("data-theme", t);
+  } catch (e) {}
+</script>
 </head>
 <body>
+
 <header>
-  <h1>ARBITER<span>.</span></h1>
-  <span class="tag">Adaptive Role-Based Iterative Task Execution &amp; Refinement</span>
-  <span class="tag" id="mode">checking…</span>
+  <div class="brand">
+    <h1>ARBITER<span class="dot">.</span></h1>
+    <p>Adaptive Role-Based Iterative Task Execution &amp; Refinement</p>
+  </div>
+  <span class="chip" id="mode"><span class="led"></span><span id="mode-text">checking</span></span>
+  <nav role="tablist" aria-label="Views">
+    <button class="tab" id="tab-run" role="tab" aria-selected="true" aria-controls="view-run">Run</button>
+    <button class="tab" id="tab-results" role="tab" aria-selected="false" aria-controls="view-results">Results</button>
+  </nav>
+  <button class="icon-btn" id="theme" aria-label="Switch between light and dark appearance" title="Switch appearance">
+    <svg id="theme-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="10" cy="10" r="3.6"/>
+      <path d="M10 1.8v2M10 16.2v2M1.8 10h2M16.2 10h2M4.2 4.2l1.4 1.4M14.4 14.4l1.4 1.4M15.8 4.2l-1.4 1.4M5.6 14.4l-1.4 1.4"/>
+    </svg>
+  </button>
 </header>
 
 <main>
-  <section>
-    <div class="card">
-      <div class="banner" id="banner"></div>
-      <label>Task &mdash; type anything, this is not a scripted demo</label>
-      <div class="hint">The <b>code</b> family checks a solution by running unit tests against one function, so phrase it as &ldquo;write a function that&nbsp;&hellip;&rdquo;. Whole applications, UIs and servers cannot be verified this way and are declined.</div>
-      <textarea id="task">Write a function that takes a list of integers and returns the second largest distinct value, or None if there isn't one.</textarea>
-      <div class="row">
-        <div>
-          <label>Family</label>
-          <select id="family">
-            <option value="code">code — validated by running tests</option>
-            <option value="math">math — validated by answer match</option>
-          </select>
-        </div>
-        <div id="expected-wrap" style="display:none">
-          <label>Expected answer</label>
-          <input id="expected" type="text" placeholder="e.g. 16"
-                 style="width:100%;padding:9px 10px;border-radius:7px;
-                        border:1px solid var(--line);background:var(--card);
-                        color:var(--fg);font-family:inherit;font-size:13px">
-        </div>
-        <div>
-          <label>Condition</label>
-          <select id="condition">
-            <option value="A">A — single agent, one shot</option>
-            <option value="B" selected>B — generator ↔ validator loop</option>
-            <option value="C">C — generator → critic → repair</option>
-            <option value="D">D — adaptive (planner picks roles)</option>
-          </select>
-        </div>
-        <div style="flex:0 0 auto">
-          <label>&nbsp;</label>
-          <button id="go">Run</button>
-        </div>
-        <div style="flex:0 0 auto">
-          <label>&nbsp;</label>
-          <button class="ghost" id="offline">Offline demo</button>
+
+<!-- ============================================================ run view -->
+<section id="view-run" role="tabpanel" aria-labelledby="tab-run">
+  <div class="run-grid">
+    <div>
+      <div class="card">
+        <header>
+          <h2>Task</h2>
+          <p class="sub">Type anything. Nothing here is scripted &mdash; the agents run against a live model and the validator executes real code.</p>
+        </header>
+        <div class="body">
+          <div id="banner" hidden></div>
+
+          <label for="task">Task description</label>
+          <p class="hint" id="task-hint">
+            The <strong>code</strong> family is checked by executing unit tests against one
+            function, so phrase it as &ldquo;write a function that&nbsp;&hellip;&rdquo;.
+            Whole applications and servers cannot be verified this way and are declined
+            rather than guessed at.
+          </p>
+          <textarea id="task" spellcheck="false" aria-describedby="task-hint">Write a function that takes a list of integers and returns the second largest distinct value, or None if there isn't one.</textarea>
+
+          <div class="controls">
+            <div>
+              <label for="family">Family</label>
+              <select id="family">
+                <option value="code">code &mdash; executed unit tests</option>
+                <option value="sql">sql &mdash; executed query, result match</option>
+                <option value="math">math &mdash; final answer match</option>
+              </select>
+            </div>
+            <div id="expected-wrap" hidden>
+              <label for="expected">Expected answer</label>
+              <input id="expected" type="text" inputmode="decimal" placeholder="e.g. 16">
+            </div>
+            <div>
+              <label for="condition">Condition</label>
+              <select id="condition">
+                <option value="A">A &mdash; single agent, one shot</option>
+                <option value="B" selected>B &mdash; generator &harr; validator loop</option>
+                <option value="C">C &mdash; generator &rarr; critic &rarr; repair</option>
+                <option value="D">D &mdash; adaptive planner</option>
+                <option value="E">E &mdash; signal-gated refinement</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="actions">
+            <button class="primary" id="go">Run</button>
+            <button class="ghost" id="offline">Offline demo</button>
+            <button class="ghost" id="replay">Replay a stored run</button>
+          </div>
+
+          <div class="timeline" id="timeline" aria-live="polite" aria-relevant="additions"></div>
+
+          <div class="empty" id="empty">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 7h16M4 12h10M4 17h7"/>
+            </svg>
+            <p>The execution timeline appears here as it happens &mdash; roles chosen, solution
+               generated, tests executed, failures fed back, work revised &mdash; not after the
+               run finishes.</p>
+          </div>
         </div>
       </div>
-      <div id="timeline"></div>
     </div>
-  </section>
 
-  <aside class="card">
-    <div style="font-size:12px;color:var(--muted);margin-bottom:8px">LIVE METRICS</div>
-    <div class="m"><span>Iterations</span><b id="m-it">—</b></div>
-    <div class="m"><span>LLM calls</span><b id="m-calls">—</b></div>
-    <div class="m"><span>Tokens</span><b id="m-tok">—</b></div>
-    <div class="m"><span>Elapsed</span><b id="m-el">—</b></div>
-    <div class="m"><span>Agents</span><b id="m-roles">—</b></div>
-    <div class="m"><span>Best score</span><b id="m-score">—</b></div>
-    <div style="font-size:11px;color:var(--muted);margin-top:12px;line-height:1.45">
-      Validation for <b>code</b> runs the program in a sandboxed subprocess —
-      it is not an LLM opinion. Every stop is bounded by an explicit budget.
+    <aside class="card">
+      <div class="body">
+        <div class="metric-title">Live metrics</div>
+        <div class="metric"><span>Iterations</span><b id="m-it">&mdash;</b></div>
+        <div class="metric"><span>Model calls</span><b id="m-calls">&mdash;</b></div>
+        <div class="metric"><span>Tokens</span><b id="m-tok">&mdash;</b></div>
+        <div class="metric"><span>Elapsed</span><b id="m-el">&mdash;</b></div>
+        <div class="metric"><span>Agents</span><b id="m-roles">&mdash;</b></div>
+        <div class="metric"><span>Re-samples</span><b id="m-res">&mdash;</b></div>
+        <div class="metric"><span>Best score</span><b id="m-score">&mdash;</b></div>
+        <p class="note">
+          Validation for <strong>code</strong> and <strong>sql</strong> runs in a sandboxed
+          subprocess with no inherited environment &mdash; it is an execution result, not a
+          model's opinion. An LLM critic's verdict is shown but labelled, and never counted
+          as ground truth. Every run stops against an explicit budget.
+        </p>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ======================================================== results view -->
+<section id="view-results" role="tabpanel" aria-labelledby="tab-results" hidden>
+  <div class="results-head">
+    <div class="grow">
+      <h2 class="section-title">Measured results</h2>
+      <p class="hint" id="results-sub">Loading&hellip;</p>
     </div>
-  </aside>
+    <div>
+      <label for="trace">Trace file</label>
+      <select id="trace"></select>
+    </div>
+  </div>
+
+  <dl class="stat-row" id="stat-row"></dl>
+  <div id="results-body"></div>
+</section>
+
 </main>
 
-<script>
-const $ = id => document.getElementById(id);
-const tl = $('timeline');
-let es = null;
+<footer>
+  <p><strong>ARBITER</strong> &mdash; 7th semester B.Tech project, School of Computer Science &amp;
+     Engineering, Shri Mata Vaishno Devi University, Katra.</p>
+  <p>Gautam Lasgotra (23BCS032) &middot; Chirag Attri (23BCS024) &middot; Aniket Kundal (23BCS015)
+     &middot; guided by Dr. Sonika Gupta.
+     <a href="/api/docs">API</a></p>
+</footer>
 
-// The demo link carries ?k=<token>, which authorises live runs. Keep it for the
-// session so the panel can reload the page without losing access, and strip it
-// from the address bar so the token is not read off a projector.
-const TOKEN = (() => {
-  const u = new URL(location.href);
-  const k = u.searchParams.get('k');
-  try {
-    if (k) { sessionStorage.setItem('arbiter_token', k);
-             u.searchParams.delete('k');
-             history.replaceState({}, '', u.toString()); }
-    return sessionStorage.getItem('arbiter_token') || '';
-  } catch (_) { return k || ''; }
-})();
-
-const authHeaders = () => TOKEN ? {'X-Arbiter-Token': TOKEN} : {};
-
-fetch('/api/health', {headers: authHeaders()}).then(r=>r.json()).then(h=>{
-  $('mode').textContent = h.live_mode_available ? 'live mode ready' : 'offline mode';
-  if(!h.live_mode_available){
-    const b=$('banner'); b.className='banner warn';
-    b.textContent = (h.auth_required && !h.authorised)
-      ? 'Public view. Live runs need the demo link, because a live run executes model-written code and spends API quota. "Offline demo" and replay work here and show the same loop.'
-      : 'No API key configured. Copy .env.example to .env and add ARBITER_DEMO_KEY to run live. "Offline demo" works without a key but uses a scripted provider — never use it for results.';
-    $('go').disabled = true;
-  }
-}).catch(()=>{});
-
-function metrics(m){
-  if(!m) return;
-  if(m.iterations!=null) $('m-it').textContent = m.iterations;
-  if(m.llm_calls!=null){
-    // Say so when answers came from the response cache. A rehearsed task
-    // replays identically and costs nothing; it must never look like a fresh
-    // call to anyone watching.
-    const c = m.cached_calls || 0;
-    $('m-calls').textContent = m.llm_calls + (c ? ` (${c} cached)` : '');
-  }
-  if(m.tokens!=null)     $('m-tok').textContent = m.tokens.toLocaleString();
-  if(m.elapsed!=null)    $('m-el').textContent = m.elapsed + 's';
-  if(m.roles)            $('m-roles').textContent = m.roles.join(' + ');
-  if(m.best_score!=null) $('m-score').textContent = m.best_score;
-}
-
-function add(kind, role, summary, extra, cls){
-  const d = document.createElement('div');
-  d.className = 'ev ' + kind + (cls? ' '+cls : '');
-  const pills = (extra||[]).map(p=>`<span class="pill">${p}</span>`).join('');
-  d.innerHTML = `<div class="hd"><span class="role">${role||kind}</span>${pills}
-    <span class="t">${summary.ts!=null? summary.ts+'s':''}</span></div>
-    <div class="sm">${(summary.text||'').replace(/</g,'&lt;')}</div>`;
-  tl.appendChild(d);
-  d.scrollIntoView({behavior:'smooth', block:'end'});
-  return d;
-}
-
-function start(url, body){
-  tl.innerHTML=''; $('go').disabled=true; $('offline').disabled=true;
-  ['m-it','m-calls','m-tok','m-el','m-roles','m-score'].forEach(i=>$(i).textContent='—');
-  if(es) es.close();
-
-  fetch(url, {method: body?'POST':'GET',
-              headers: body?{'Content-Type':'application/json', ...authHeaders()}
-                            :authHeaders(),
-              body: body?JSON.stringify(body):undefined})
-  .then(async resp=>{
-    if(!resp.ok){ add('error','error',{text:'HTTP '+resp.status+' '+await resp.text()}); done(); return; }
-    const reader = resp.body.getReader(); const dec = new TextDecoder(); let buf='';
-    for(;;){
-      const {value,done:fin} = await reader.read(); if(fin) break;
-      buf += dec.decode(value,{stream:true});
-      const parts = buf.split('\n\n'); buf = parts.pop();
-      for(const p of parts){
-        const ev = (p.match(/^event: (.*)$/m)||[])[1];
-        const dt = (p.match(/^data: (.*)$/m)||[])[1];
-        if(!dt) continue;
-        handle(ev, JSON.parse(dt));
-      }
-    }
-    done();
-  }).catch(e=>{ add('error','error',{text:String(e)}); done(); });
-}
-
-function handle(ev, d){
-  if(ev==='start'){
-    if(d.replay){ const b=$('banner'); b.className='banner replay';
-      b.textContent='REPLAY of a stored run — not a live execution.'; }
-    add('plan','task',{text:d.task||''},[d.condition?('condition '+d.condition):'', d.mock?'offline':''].filter(Boolean));
-    return;
-  }
-  if(ev==='end'){ return; }
-  metrics(d.metrics);
-
-  if(d.kind==='final'||ev==='final'){
-    const dd=d.data||{};
-    const el=add('final', dd.passed?'ACCEPTED':'STOPPED',
-      {text:dd.content||'', ts:null},
-      [ 'score '+(dd.score??'—'), 'stop: '+(dd.stop_reason||'—') ]);
-    if(dd.tests){
-      const pre=document.createElement('pre'); pre.textContent='Tests used:\n\n'+dd.tests;
-      el.appendChild(pre);
-    }
-    return;
-  }
-  const ok = d.data && d.data.passed === true;
-  if(d.kind==='unsupported'){ add('unsupported','not verifiable',{text:d.summary||''}); return; }
-  const pills=[];
-  if(d.iteration) pills.push('iter '+d.iteration);
-  if(d.data && d.data.score!=null) pills.push('score '+d.data.score);
-  if(d.data && d.data.is_objective===false) pills.push('LLM opinion');
-  if(d.data && d.data.false_accept) pills.push('FALSE ACCEPT');
-  add(d.kind||ev, d.role||d.kind, {text:d.summary||'', ts:d.ts}, pills, ok?'ok':'');
-}
-
-function done(){ $('go').disabled=false; $('offline').disabled=false; }
-
-// The math validator can only compare against a known answer, so ask for one.
-function syncFamily(){
-  $('expected-wrap').style.display = $('family').value === 'math' ? '' : 'none';
-}
-$('family').onchange = syncFamily;
-syncFamily();
-
-const payload = mock => ({
-  task: $('task').value,
-  family: $('family').value,
-  condition: $('condition').value,
-  expected: $('expected').value,
-  mock: mock,
-});
-
-$('go').onclick = () => start('/api/run', payload(false));
-$('offline').onclick = () => start('/api/run', payload(true));
-</script>
+<script src="/app.js"></script>
 </body>
 </html>

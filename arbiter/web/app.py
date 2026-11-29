@@ -105,6 +105,7 @@ def _event_payload(e: TraceEvent, st: RunState) -> dict[str, Any]:
             "tokens": st.tokens_used,
             "elapsed": round(st.elapsed, 1),
             "roles": st.spec.roles,
+            "resamples": st.resample_count,
             "best_score": round(st.best_score, 3) if st.best_score >= 0 else None,
         },
     }
@@ -115,10 +116,12 @@ def index() -> str:
     return (TEMPLATES / "index.html").read_text(encoding="utf-8")
 
 
-# Served by hand rather than by mounting StaticFiles: there are five files, and
-# the catch-all rewrite on the host means a stray /favicon.ico would otherwise
-# be answered by the HTML page.
-_ICONS = {
+# Served by hand rather than by mounting StaticFiles. There are only a handful
+# of files, and the catch-all rewrite on the host means a stray /favicon.ico
+# would otherwise be answered by the HTML page.
+_STATIC_FILES = {
+    "app.css": "text/css; charset=utf-8",
+    "app.js": "text/javascript; charset=utf-8",
     "favicon.svg": "image/svg+xml",
     "favicon.ico": "image/x-icon",
     "apple-touch-icon.png": "image/png",
@@ -127,16 +130,20 @@ _ICONS = {
     "site.webmanifest": "application/manifest+json",
 }
 
+# The stylesheet and script change with every deployment, so they are not
+# cached for a week the way the icons are -- a panel reloading the page during
+# a demonstration must not be served last week's interface.
 
 @app.get("/{name}", include_in_schema=False)
-def icon(name: str) -> Response:
-    media = _ICONS.get(name)
+def static_file(name: str) -> Response:
+    media = _STATIC_FILES.get(name)
     if media is None:
         raise HTTPException(404, "not found")
+    cache = (
+        "no-cache" if name in ("app.css", "app.js") else "public, max-age=604800"
+    )
     return FileResponse(
-        STATIC / name,
-        media_type=media,
-        headers={"Cache-Control": "public, max-age=604800"},
+        STATIC / name, media_type=media, headers={"Cache-Control": cache}
     )
 
 
@@ -151,7 +158,18 @@ def health(x_arbiter_token: Optional[str] = Header(default=None)) -> dict[str, A
         "auth_required": bool(DEMO_TOKEN),
         "authorised": authorised,
         "exec_enabled": ALLOW_EXEC,
-        "traces": sorted(p.name for p in TRACE_DIR.glob("*.jsonl")) if TRACE_DIR.exists() else [],
+        # *.removed.jsonl holds rows a clean-up took out of a trace, with the
+        # reason attached. It is an audit record, not a result set, so it is
+        # not offered as something to aggregate.
+        "traces": (
+            sorted(
+                p.name
+                for p in TRACE_DIR.glob("*.jsonl")
+                if not p.name.endswith(".removed.jsonl")
+            )
+            if TRACE_DIR.exists()
+            else []
+        ),
     }
 
 
@@ -212,6 +230,26 @@ def run(
                 q.put(sentinel)
                 return
 
+            # SQL is validated by executing the candidate query and a reference
+            # query against the same database and comparing the rows. A task
+            # typed into this box has no database and no reference, so there is
+            # nothing to check it against. Declining is the honest answer; the
+            # alternative is to let a model mark its own work.
+            if family is Family.SQL:
+                q.put(
+                    {
+                        "kind": "unsupported",
+                        "summary": "The SQL family is checked by executing the query "
+                        "against a sample database and comparing the rows returned "
+                        "with a reference query. A task typed here has neither, so "
+                        "there is nothing to verify against. Use Replay to watch a "
+                        "stored SQL run from the benchmark, or the code family for a "
+                        "live run.",
+                    }
+                )
+                q.put(sentinel)
+                return
+
             # An unseen task has no tests. The test designer writes them first;
             # without this the validator has nothing to check against.
             if family is Family.CODE:
@@ -259,6 +297,7 @@ def run(
                         "tokens": state.tokens_used,
                         "elapsed": round(state.elapsed, 1),
                         "roles": state.spec.roles,
+                        "resamples": state.resample_count,
                     },
                 }
             )
@@ -338,11 +377,91 @@ def replay(trace: str, task_id: Optional[str] = None, speed: float = 4.0) -> Str
     return StreamingResponse(stream(), media_type="text/event-stream")
 
 
-@app.get("/api/results")
-def results(trace: str = "smoke.jsonl") -> dict[str, Any]:
-    """Aggregated metrics for the results view."""
-    from arbiter.bench.metrics import by_condition, format_table, load_runs
+DATASET_PATH = (
+    Path(__file__).resolve().parent.parent / "bench" / "datasets" / "arbiter60.jsonl"
+)
 
-    runs = load_runs(TRACE_DIR / trace)
-    table = by_condition(runs)
-    return {"n_runs": len(runs), "by_condition": table, "markdown": format_table(table)}
+
+@app.get("/api/results")
+def results(trace: str = "arbiter60.jsonl") -> dict[str, Any]:
+    """Everything the results view renders, computed from the trace on request.
+
+    There is no results database and no precomputed summary file. Every figure
+    here is derived from the same JSONL traces the report's tables come from, so
+    the page cannot show a number the traces do not support.
+    """
+    from arbiter.bench.metrics import _is_mock, load_runs
+    from arbiter.bench.stats import (
+        COMPARISONS,
+        describe,
+        group,
+        holm,
+        mcnemar,
+        outcomes_by_condition,
+    )
+
+    runs = [r for r in load_runs(TRACE_DIR / trace) if not _is_mock(r)]
+    if not runs:
+        return {"n_runs": 0, "by_condition": {}, "by_family": {}}
+
+    by_condition = {k[0]: v for k, v in group(runs, "condition").items()}
+    by_family: dict[str, dict[str, Any]] = {}
+    for (family, condition), summary in group(runs, "family", "condition").items():
+        by_family.setdefault(family, {})[condition] = summary
+
+    # paired comparisons, Holm-corrected over the pre-declared set
+    outcomes = outcomes_by_condition(runs)
+    raw: dict[str, Any] = {}
+    rows: list[dict[str, Any]] = []
+    for first, second, question in COMPARISONS:
+        if first not in outcomes or second not in outcomes:
+            continue
+        result = mcnemar(outcomes[first], outcomes[second])
+        key = f"{first} vs {second}"
+        raw[key] = result["p_value"]
+        rows.append({"first": first, "second": second, "question": question, **result})
+    adjusted = holm(raw)
+    for row in rows:
+        row["p_holm"] = adjusted.get(f"{row['first']} vs {row['second']}")
+
+    # gate behaviour, condition E only
+    gate_rows = []
+    for family in ("code", "sql", "math"):
+        refine = resample = 0
+        scores: list[float] = []
+        for r in runs:
+            if r.get("family") != family or not str(r.get("condition", "")).startswith("E"):
+                continue
+            for event in r.get("trace", []):
+                if event.get("kind") != "gate":
+                    continue
+                data = event.get("data", {})
+                if data.get("decision") == "refine":
+                    refine += 1
+                else:
+                    resample += 1
+                value = data.get("informativeness")
+                if isinstance(value, (int, float)):
+                    scores.append(float(value))
+        if refine or resample:
+            gate_rows.append(
+                {
+                    "family": family,
+                    "total": refine + resample,
+                    "refine": refine,
+                    "resample": resample,
+                    "mean_informativeness": (
+                        sum(scores) / len(scores) if scores else 0.0
+                    ),
+                }
+            )
+
+    return {
+        "n_runs": len(runs),
+        "n_tasks": len({r["task_id"] for r in runs}),
+        "overall": describe(runs),
+        "by_condition": by_condition,
+        "by_family": by_family,
+        "comparisons": rows,
+        "gate": gate_rows,
+    }
