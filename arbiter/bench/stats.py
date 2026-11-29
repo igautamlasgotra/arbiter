@@ -31,6 +31,7 @@ the cell is empty.
 from __future__ import annotations
 
 import json
+import math
 import random
 import statistics
 from collections import defaultdict
@@ -39,12 +40,27 @@ from typing import Any, Iterable, Optional
 
 from arbiter.bench.metrics import _is_mock, load_runs
 
-try:
-    from scipy.stats import binomtest  # type: ignore
+def exact_binomial_two_sided(successes: int, n: int) -> float:
+    """Two-sided exact binomial p-value against p = 0.5.
 
-    _HAVE_SCIPY = True
-except ImportError:  # pragma: no cover
-    _HAVE_SCIPY = False
+    This is the only inferential test the project needs, because McNemar's
+    exact test *is* a binomial test on the discordant pairs with p = 0.5. At
+    that probability the distribution is symmetric, so the two-sided p-value is
+    twice the smaller tail, capped at one -- which `math.comb` computes exactly
+    in a few lines.
+
+    Written out rather than imported so that nothing here depends on SciPy. The
+    results page is served by the same serverless function that runs the
+    orchestrator, and pulling a numerical stack into that deployment to perform
+    one binomial test would be a poor trade. The implementation is checked
+    against `scipy.stats.binomtest` in the test suite, where SciPy is available.
+    """
+    if n <= 0:
+        return 1.0
+    tail = min(successes, n - successes)
+    cumulative = sum(math.comb(n, k) for k in range(tail + 1))
+    return min(1.0, 2.0 * cumulative / (2**n))
+
 
 BOOTSTRAP_SAMPLES = 10_000
 BOOTSTRAP_SEED = 20261129
@@ -112,11 +128,9 @@ def mcnemar(
         "discordant": discordant,
         "p_value": None,
     }
-    if discordant == 0 or not _HAVE_SCIPY:
+    if discordant == 0:
         return result
-    result["p_value"] = float(
-        binomtest(only_a, discordant, 0.5, alternative="two-sided").pvalue
-    )
+    result["p_value"] = exact_binomial_two_sided(only_a, discordant)
     return result
 
 
@@ -343,9 +357,6 @@ def comparison_table(runs: list[dict[str, Any]]) -> str:
             f"{'--' if p is None else f'{p:.4f}'} | "
             f"{'--' if pa is None else f'{pa:.4f}'} | {question} |"
         )
-    if not _HAVE_SCIPY:
-        lines.append("")
-        lines.append("_scipy is not installed, so no p-values were computed._")
     return "\n".join(lines)
 
 

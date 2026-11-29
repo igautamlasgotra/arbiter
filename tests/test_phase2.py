@@ -687,3 +687,63 @@ def test_the_router_paces_itself_when_asked():
     for i in range(3):
         router.call(f"prompt {i}")
     assert _time.monotonic() - started >= 0.5
+
+
+# ------------------------------------------------------------- the exact test
+
+
+def test_our_exact_binomial_matches_scipy():
+    """McNemar's exact test is a binomial test on the discordant pairs at
+    p = 0.5, which `math.comb` computes in a few lines. We implement it rather
+    than import SciPy, because the results page is served by the same
+    serverless function that runs the orchestrator and pulling a numerical
+    stack in there to run one binomial test would be a poor trade. This test
+    pins the implementation against SciPy, which is available in development.
+    """
+    scipy_stats = pytest.importorskip("scipy.stats")
+    from arbiter.bench.stats import exact_binomial_two_sided
+
+    for n in range(1, 41):
+        for b in range(n + 1):
+            theirs = float(
+                scipy_stats.binomtest(b, n, 0.5, alternative="two-sided").pvalue
+            )
+            assert exact_binomial_two_sided(b, n) == pytest.approx(theirs, abs=1e-12)
+
+
+def test_mcnemar_counts_only_discordant_pairs():
+    """Pairs both conditions solved, or both failed, carry no information about
+    a difference. That is the whole point of pairing."""
+    from arbiter.bench.stats import mcnemar
+
+    a = {("t1", 0): True, ("t2", 0): True, ("t3", 0): False, ("t4", 0): True}
+    b = {("t1", 0): True, ("t2", 0): False, ("t3", 0): False, ("t4", 0): False}
+    r = mcnemar(a, b)
+    assert r["n_pairs"] == 4
+    assert r["only_first"] == 2  # t2 and t4
+    assert r["only_second"] == 0
+    assert r["discordant"] == 2
+    assert r["p_value"] == pytest.approx(0.5)
+
+
+def test_wilson_interval_brackets_the_estimate_and_stays_in_range():
+    from arbiter.bench.stats import wilson
+
+    for n in (1, 5, 20, 180):
+        for k in (0, 1, n // 2, n):
+            lo, hi = wilson(k, n)
+            assert 0.0 <= lo <= hi <= 1.0
+            # the interval need not be centred on k/n, but must contain it
+            # except for floating-point slack at the extremes
+            assert lo - 1e-9 <= k / n <= hi + 1e-9
+
+
+def test_holm_is_monotone_and_never_reduces_a_p_value():
+    from arbiter.bench.stats import holm
+
+    raw = {"a": 0.01, "b": 0.04, "c": 0.03, "d": None}
+    adj = holm(raw)
+    assert adj["d"] is None
+    for key in ("a", "b", "c"):
+        assert adj[key] >= raw[key]
+    assert adj["a"] <= adj["c"] <= adj["b"]

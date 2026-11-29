@@ -221,8 +221,9 @@ Language model & Google Gemini (Flash-Lite tier) behind a provider abstraction\\
 Execution sandbox & Isolated subprocess, restricted environment, timeout,
 POSIX resource limits where available\\
 SQL engine & SQLite, read-only, with an instruction-count limit\\
-Statistics & SciPy for the exact paired test; Wilson and bootstrap intervals
-implemented directly\\
+Statistics & Wilson intervals, percentile bootstrap and the exact paired
+test, all implemented directly so the deployed results page needs no
+numerical stack\\
 Benchmark sources & MBPP+ (EvalPlus), GSM8K, Chinook sample database\\
 Storage & JSONL execution traces and an on-disk response cache\\
 Interface & HTML, CSS and JavaScript, no framework or build step\\

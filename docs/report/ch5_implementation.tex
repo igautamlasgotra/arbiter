@@ -12,9 +12,13 @@ politely in a prompt --- malformed JSON stops being a failure mode that has to
 be handled. FastAPI with Uvicorn serves the interface; the browser client is
 plain HTML, CSS and JavaScript with no build step, because the page is served
 by the same single function that runs the orchestrator and a bundler between
-them would be one more thing to drift. SQLite backs the SQL family. SciPy
-supplies the exact paired test. Table~\ref{tab:environment} lists the full
-environment.
+them would be one more thing to drift. SQLite backs the SQL family. The statistics ---
+Wilson intervals, a percentile bootstrap and the exact paired test --- are
+implemented directly rather than imported, because the results page is served
+by the same serverless function that runs the orchestrator and pulling a
+numerical stack in there to perform one binomial test would be a poor trade;
+the implementation is pinned against SciPy by a test.
+Table~\ref{tab:environment} lists the full environment.
 
 The Gemini provider is written against the REST API rather than the vendor SDK:
 it gives exact control over the request body, which the cache key depends on,
@@ -205,7 +209,7 @@ tests that assert the properties the comparison depends on --- that A+ never
 consults the validator to choose, that the metrics module refuses to aggregate
 offline runs, that the demonstration-token gate holds.
 
-The suite has 90 tests and runs in about four seconds.
+The suite has 94 tests and runs in about five seconds.
 
 \subsection{Representative Test Cases}
 
