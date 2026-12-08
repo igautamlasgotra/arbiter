@@ -126,7 +126,7 @@ averaged away.
 
 ---
 
-## 4. "Why should we give marks?" — the four defects
+## 4. "Why should we give marks?" — the five defects
 
 This is the strongest card in the deck, and most students have nothing like it.
 Each defect was found **by measurement, not by reading code**, and three of them
@@ -195,6 +195,38 @@ duplicates freely without penalty.
 
 **Say this one out loud.** Reporting a bug that was flattering to your own result
 is the clearest evidence of integrity a panel will hear all day.
+
+---
+
+### D5. A quota outage was being counted as evidence for us
+
+**Symptom.** Condition A+ finished with 180 rows in the trace but the pass-rate
+table reported 122. Two numbers that describe the same condition disagreed.
+
+**Real cause.** Fifty-eight A+ runs had died mid-run when the last API key hit
+its daily quota, and were written to the trace with `stop_reason = "error"`.
+The pass-rate code skipped them. The paired-comparison code did not — and
+because McNemar intersects on `(task_id, seed)` keys, every one of those rows
+entered the test as *condition A+ failed this task*. The headline RQ1
+comparison read 64–0 against the budget-matched baseline. After the fix it
+reads 11–0.
+
+**Why it matters more than the other four.** The bug inflated our own
+headline, in our favour, by a factor of about five. Nothing in the output
+looked wrong: the tables were self-consistent, the p-values were small, the
+story was flattering. It was caught only because the pair count and the run
+count for the same condition did not match.
+
+**Fix.** `stop_reason == "error"` rows are excluded in
+`outcomes_by_condition` and in `make_results.py`, with a printed count of what
+was dropped. The runner already skipped them when resuming, so they are
+retried rather than lost — the analysis now treats them the same way the
+runner does: missing data, never a failed attempt.
+
+**If asked what you learned:** an infrastructure failure must never be able to
+enter a dataset as a result. We had already written that sentence in Chapter 7
+after defect D3, and it happened again in a different code path — which is why
+the invariant now lives in the statistics layer, not in a comment.
 
 ---
 
@@ -267,6 +299,21 @@ Be precise about what is prior art. Claiming less makes the rest credible.
 
 ---
 
+### "Your own mechanism didn't beat the baseline. Why is that a project?"
+
+Because the question was whether gating on verifier localisation pays, and we
+answered it with a controlled measurement instead of a claim. The gate beats
+the sampling endpoint significantly and ties the refinement one; its honest
+claim is cost, not accuracy. And the reason it goes no further is a finding in
+its own right — refinement helped most where the verifier said least, which
+inverts the premise we took from Huang et al. A pre-registered hypothesis that
+was tested and corrected is worth more than one quietly adjusted to fit. The
+literature review submitted with the report states the narrowed claim, names
+VRR-Stop and the 2026 confidence-gated controllers as the closest prior work,
+and says precisely which part of our novelty survives contact with them.
+
+---
+
 ## 7. The demo — what to point at, in order
 
 1. **Pick condition E, code family, type a task.** Not scripted — they can type
@@ -285,9 +332,26 @@ Be precise about what is prior art. Claiming less makes the rest credible.
 6. **Open the Results tab.** "Computed from the trace file on request. There is
    no results database; the page cannot show a number the traces do not support."
 
-**If the live run fails:** say so, and use Replay. Never bluff a live run —
-`/api/replay` re-streams a stored run with its original timing and is labelled
-as a replay on screen.
+**Before you walk in — check the key.** `.env` currently has the *same* key in
+`ARBITER_GEMINI_KEYS` and `ARBITER_DEMO_KEY`, which defeats the whole point of
+the reserved key: a benchmark run can spend the demo's daily quota. Put a
+different key in `ARBITER_DEMO_KEY`, and do **not** run `tools/run_sweep.py`
+on the day of the viva. Verify with:
+
+```bash
+curl -s localhost:8000/api/health     # live_mode_available must be true
+```
+
+**Two fallbacks, in order, if the live run fails:**
+
+1. **Replay** — `/api/replay?trace=demo.jsonl` re-streams a stored run with its
+   original timing and is labelled as a replay on screen.
+2. **Mock mode** — `"mock": true` runs the whole loop, gate included, against
+   the offline provider with no API key at all.
+
+Never bluff a live run. Saying "the free-tier quota is spent, here is the same
+run replayed from its recorded trace" costs nothing; being caught pretending
+costs everything.
 
 ---
 
@@ -299,13 +363,33 @@ Run this the morning of the viva and memorise the top row:
 python -m arbiter.bench.stats traces/arbiter60.jsonl
 ```
 
-| Thing | Where |
+| Thing | Value |
 |---|---|
 | Tasks / conditions / seeds | 60 / 6 / 3 |
+| Pass rate A / A+ / B / D / E | 77.8% / 78.7% / 83.3% / 88.9% / 84.4% |
+| Tokens per solved task, A / E / D / A+ | 472 / 846 / 1,164 / 1,473 |
+| **D vs A+** (the controlled comparison) | **11–0 of 122 (p <0.001)** |
+| B vs A+ (refinement alone) | 6–1 of 122 (p 0.125) — not significant |
+| E vs A+ / E vs B | 8–0 of 122 (p 0.008) / 4–2 of 180 (p 0.688) |
+| Gate: refine share code / SQL / maths | 100% / 27% / 0% |
 | Benchmark digest | `arbiter60.manifest.json` |
-| Offline tests | 90, no API key needed, ~4 s |
+| Offline tests | 94, no API key needed |
 | Lines of code | ~2,000, no agent framework |
 | Live demo | `arbiter-gules-two.vercel.app` |
+
+**The three sentences to have ready.**
+
+1. *Does the gain survive the control?* Yes for adaptation — D beats the
+   budget-matched single agent 11–0 of 122 (p <0.001) — and no for refinement on its
+   own, which is the more interesting half: B vs A+ is not significant.
+2. *Did your gate work?* The mechanism does exactly what it was specified to
+   do — 100% refine on code, 27% on SQL, 0% on maths, from the validators' own
+   declarations. On accuracy it beats the sampling endpoint and ties the
+   refinement one, so what it earns is efficiency, not accuracy.
+3. *What surprised you?* Refinement helped most on maths — the family whose
+   verifier can only say "wrong" — which is exactly where our gate refuses to
+   refine. Localisation says whether refinement *can* act; headroom says
+   whether anything is left to act on. We read only the first.
 
 ---
 

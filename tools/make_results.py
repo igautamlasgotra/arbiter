@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -256,7 +257,14 @@ def tbl_comparisons(runs) -> tuple[str, dict]:
             f"{'--' if pa is None else f'{pa:.3f}'}\\\\"
         )
     out += [r"\bottomrule", r"\end{tabular}", r"\end{table}", ""]
-    return "\n".join(out), {f"{a} vs {b}": r for a, b, _, r in rows}
+    # Carry the Holm-adjusted p back out with each row: the prose macros need
+    # the corrected value, and recomputing the correction elsewhere is how two
+    # numbers for the same test end up in one document.
+    detail = {}
+    for a, b, _, r in rows:
+        key = f"{a} vs {b}"
+        detail[key] = dict(r, p_holm=adj.get(key))
+    return "\n".join(out), detail
 
 
 def gate_stats(runs) -> list[dict]:
@@ -494,7 +502,22 @@ def main() -> None:
     OUT_TEX.mkdir(parents=True, exist_ok=True)
     OUT_FIG.mkdir(parents=True, exist_ok=True)
 
-    runs = [r for r in load_runs(ROOT / args.trace) if not _is_mock(r)]
+    # A row whose stop_reason is "error" is an infrastructure failure -- the
+    # API key hit its daily quota part-way through the run -- not a result.
+    # The runner already skips these when deciding what to resume, so they are
+    # retried rather than lost. They must be skipped here for the same reason:
+    # counting a quota failure as the condition failing the task understates
+    # that condition and, because the paired tests intersect on task-seed keys,
+    # silently converts missing data into evidence against it.
+    all_runs = [r for r in load_runs(ROOT / args.trace) if not _is_mock(r)]
+    runs = [r for r in all_runs if r.get("stop_reason") != "error"]
+    dropped = len(all_runs) - len(runs)
+    if dropped:
+        by_cond = Counter(r.get("condition") for r in all_runs
+                          if r.get("stop_reason") == "error")
+        print(f"  skipping {dropped} infrastructure-error row(s): "
+              + ", ".join(f"{k} {v}" for k, v in sorted(by_cond.items()))
+              + "  (not results; the runner will retry them)")
     strata = load_strata(ROOT / args.dataset)
     if not runs:
         raise SystemExit("no non-mock runs in the trace yet")
@@ -549,6 +572,37 @@ def main() -> None:
         macro(f"GateRefine{tag}", f"{g['refine']/g['total']:.0%}".replace("%", r"\%"))
         macro(f"GateResample{tag}", f"{g['resample']/g['total']:.0%}".replace("%", r"\%"))
         macro(f"GateMeanI{tag}", f"{g['mean_i']:.2f}")
+
+    # Comparison macros. The verdict sentences in Chapter 6 quote these rather
+    # than carrying typed numbers, because a condition that is still running
+    # changes its pair count every time the sweep advances -- and a verdict
+    # that says "not significant at n = 53" above a table reading n = 116 is
+    # worse than no verdict at all. The significance word is generated too,
+    # so the prose cannot assert a direction the p value contradicts.
+    for key, row in comparison_rows.items():
+        tag = (key.replace(" vs ", "vs").replace("+", "Plus")
+                  .replace("@", "At").replace(".", "").replace(" ", ""))
+        macro(f"Cmp{tag}Pairs", f"{row['n_pairs']}")
+        macro(f"Cmp{tag}First", f"{row['only_first']}")
+        macro(f"Cmp{tag}Second", f"{row['only_second']}")
+        p, ph = row.get("p_value"), row.get("p_holm")
+        if p is None:
+            macro(f"Cmp{tag}P", "n/a")
+            macro(f"Cmp{tag}Holm", "n/a")
+            macro(f"Cmp{tag}Verdict", "not testable")
+        else:
+            # The P macro carries its own relation symbol, because "p = " in
+            # the prose plus a value of "< 0.001" prints "p =< 0.001".
+            # \ensuremath, not $...$: these are quoted both inside and outside
+            # math mode, and a nested $ pair closes the outer one.
+            macro(f"Cmp{tag}P",
+                  r"\ensuremath{p<0.001}" if p < 0.001
+                  else r"\ensuremath{p=" + f"{p:.3f}" + "}")
+            macro(f"Cmp{tag}Holm",
+                  r"\ensuremath{<0.001}" if (ph or 0) < 0.001 else f"{ph:.3f}")
+            macro(f"Cmp{tag}Verdict",
+                  "significant" if (ph is not None and ph < 0.05)
+                  else "not significant")
     (OUT_TEX / "facts.tex").write_text("\n".join(facts) + "\n", encoding="utf-8")
 
     fig_pass_by_family(runs)

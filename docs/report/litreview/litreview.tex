@@ -1,0 +1,1543 @@
+% ============================================================================
+% ARBITER - Literature Review (standalone companion to the project report)
+% School of Computer Science & Engineering, Shri Mata Vaishno Devi University
+%
+% Formatting matches the project report: A4, Times Roman 12pt, British
+% English, fully justified, 1.5 line spacing, margins 2.5cm left/top and
+% 1.25cm right/bottom.
+%
+% Build:  latexmk -pdf litreview.tex
+% ============================================================================
+\documentclass[12pt,a4paper,oneside]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{newtxtext,newtxmath}
+\usepackage[british]{babel}
+\usepackage{microtype}
+
+\usepackage[a4paper,left=2.5cm,top=2.5cm,right=1.25cm,bottom=1.25cm,
+            footskip=0.75cm,includefoot]{geometry}
+
+\usepackage{setspace}
+\usepackage{etoolbox}
+\onehalfspacing
+
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usepackage{longtable}
+\usepackage[labelsep=colon,font=small]{caption}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,calc}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\urlstyle{same}
+
+% Justified text is the default in this class; state it explicitly so that no
+% later package quietly changes it.
+\usepackage{ragged2e}
+\justifying
+
+\captionsetup[figure]{position=below,justification=centering}
+\captionsetup[table]{position=above,justification=raggedright,
+                     singlelinecheck=false}
+
+\titleformat{\section}{\normalfont\fontsize{13}{16}\bfseries}{\thesection}{0.6em}{\MakeUppercase}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalfont\normalsize\itshape}{\thesubsubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+
+\setlist[itemize]{leftmargin=1.6em,itemsep=2pt,topsep=4pt,parsep=0pt}
+\setlist[enumerate]{leftmargin=2.0em,itemsep=2pt,topsep=4pt,parsep=0pt}
+
+\newcommand{\code}[1]{\texttt{\small #1}}
+\renewcommand{\arraystretch}{1.05}
+\AtBeginEnvironment{tabularx}{\setstretch{1.05}}
+\AtBeginEnvironment{tabular}{\setstretch{1.05}}
+\AtBeginEnvironment{longtable}{\setstretch{1.05}}
+
+% Accent palette shared with the report and the interface.
+\definecolor{accent}{HTML}{9C3D1F}
+\definecolor{accentbg}{HTML}{FBF1EC}
+\definecolor{slate}{HTML}{56677A}
+\definecolor{slatebg}{HTML}{EEF1F5}
+
+\begin{document}
+\pagenumbering{roman}
+
+% ------------------------------------------------------------------ title
+\begin{titlepage}
+\centering
+\setstretch{1.3}
+\vspace*{0.2cm}
+
+{\fontsize{16}{20}\bfseries A LITERATURE REVIEW OF ADAPTIVE MULTI-AGENT\\[2pt]
+ORCHESTRATION FOR LARGE LANGUAGE MODELS\par}
+
+\vspace{10pt}
+{\large\bfseries From Iterative Self-Refinement to Signal-Gated,\\[2pt]
+Compute-Matched Evaluation\par}
+
+\vspace{14pt}
+{\bfseries PROJECT WORK -- III \quad LITERATURE REVIEW\par}
+\vspace{10pt}
+{\itshape Companion review to the project ARBITER:\\
+Adaptive Role-Based Iteration with Budgeted Evaluation\\
+of Refinement Trade-offs\par}
+
+\vspace{20pt}
+{\itshape by\par}
+
+\vspace{8pt}
+{\large Gautam Lasgotra\par}
+{\small Entry No.: 23BCS032\par}
+\vspace{4pt}
+{\large Chirag Attri\par}
+{\small Entry No.: 23BCS024\par}
+\vspace{4pt}
+{\large Aniket Kundal\par}
+{\small Entry No.: 23BCS015\par}
+
+\vspace{14pt}
+{\small Under the Guidance of\par}
+{\large\bfseries Dr. Sonika Gupta\par}
+{\small Assistant Professor, School of Computer Science \& Engineering\par}
+
+\vspace{16pt}
+{\small Submitted in partial fulfilment of the requirements\\
+for the award of the degree of\par}
+\vspace{4pt}
+{\bfseries BACHELOR OF TECHNOLOGY\par}
+{\small in\par}
+{COMPUTER SCIENCE \& ENGINEERING\par}
+
+\vspace{16pt}
+\includegraphics[width=2.6cm]{../assets/smvdu-logo.png}
+
+\vspace{10pt}
+{\large\bfseries SHRI MATA VAISHNO DEVI UNIVERSITY, KATRA\par}
+{\bfseries (School of Computer Science \& Engineering)\par}
+{\small\bfseries JAMMU \& KASHMIR -- 182320\par}
+\vspace{6pt}
+{\small\bfseries Session: 2026--27 (Odd)\par}
+\end{titlepage}
+
+% --------------------------------------------------------------- abstract
+\section*{Abstract}
+\addcontentsline{toc}{section}{Abstract}
+\setstretch{1.15}
+\noindent
+This review surveys the research on which the project ARBITER is built, and
+derives the project's design from the disagreements found in that research
+rather than from a choice of architecture made in advance. Forty-one primary
+sources published between 2018 and 2026 were read in full, screened from a
+corpus of one hundred and three, drawn from arXiv and the proceedings of NeurIPS, ICLR, ICML, ACL,
+EMNLP and TACL, and grouped into nine themes. The review establishes four
+findings that constrain any multi-agent design. First, iterative refinement
+improves language-model output only when an \emph{external} verifier supplies
+the correction signal; a model reviewing its own work is not such a verifier,
+and unconditional self-critique can degrade an answer that was already correct.
+Second, once the reasoning-token budget is held equal, the reported advantage
+of multi-agent systems over a single agent largely disappears, which means the
+customary comparison against a single greedy call measures expenditure rather
+than structure. Third, adaptive orchestration is advocated almost entirely on
+efficiency grounds, yet is seldom subjected to the equal-spend control that
+such a claim implies. Fourth, the refinement controllers published during 2026
+do gate their effort, but they gate it on the generator's own confidence or on
+a same-model judge's verdict -- quantities the first finding identifies as
+unreliable -- rather than on any property of the external verifier's output.
+Those four findings isolate two gaps: a missing control, and an ungated
+dependence on feedback whose informativeness is never examined. The review
+then shows how each gap maps onto a specific, falsifiable design decision in
+ARBITER: a budget-matched single-agent control, and a per-iteration gate that
+multiplies how precisely the verifier localised the fault by whether acting on
+that feedback is still changing the trajectory, spending the remaining budget
+on an independent sample when the product falls below a threshold fixed before
+any measurement was taken. The degenerate settings of that one threshold
+recover two already-published policies, which makes the contribution an
+interpolation that can be ablated rather than a new framework that cannot.
+Measured on a sixty-task benchmark stratified by verifier strength, the
+mechanism behaves exactly as specified -- it refines on every decision where
+the validator localises the fault and on none where it does not. It beats the
+sampling endpoint it interpolates from and is indistinguishable from the
+refinement endpoint, so its defensible claim is efficiency rather than
+accuracy. Two results cut against the review's own argument and are reported
+in full: at matched budget the adaptive system beat repeated sampling, which
+is the opposite of what the compute-matching literature predicts; and the
+family where the gate declined to refine turned out to be the family where
+ungated refinement gained most.
+
+\vspace{8pt}
+\noindent\textbf{Keywords:} adaptive orchestration, compute-matched evaluation,
+external verification, iterative refinement, large language models,
+multi-agent systems, self-correction, signal-gated refinement, test-time
+compute.
+\setstretch{1.5}
+
+\clearpage
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+
+% ===================================================================== 1
+\section{Introduction and Scope}
+
+A language model asked to solve a problem can be given a second chance. It can
+be shown its own answer and invited to improve it; it can be paired with a
+second model acting as a reviewer; it can be embedded in a team of
+role-specialised agents that pass documents between themselves; or it can
+simply be asked the same question several times and have its answers put to a
+vote. All four of these are now standard practice, all four are reported to
+work, and all four cost more than asking once.
+
+The last clause is the one this review is organised around. A design that makes
+five model calls where a baseline makes one will usually score better, and that
+observation on its own says nothing about whether the \emph{structure} of those
+five calls contributed anything. Separating the contribution of architecture
+from the contribution of expenditure is the central methodological problem in
+this subfield, and it is a problem the subfield has only recently begun to take
+seriously.
+
+\subsection{Why this review exists}
+
+The project ARBITER was not designed and then justified by a search for
+supporting citations. The order ran the other way: the literature was read
+first, two of its results were found to point in opposite directions, and the
+mechanism the project contributes is an attempt to state the policy that those
+two results jointly imply but that neither of them states. This review
+reconstructs that path, because the design is not defensible without it. Every
+design decision recorded in Section~\ref{sec:design} is traceable to a specific
+limitation identified in Section~\ref{sec:issues}, and each such limitation is
+traceable to specific primary sources reviewed in Section~\ref{sec:synthesis}.
+
+\subsection{Questions the review set out to answer}
+
+The search was directed by four questions, settled before reading began:
+
+\begin{enumerate}[label=RQ\arabic*.]
+  \item Under what conditions does iterative refinement of language-model
+        output actually improve that output, and what supplies the signal that
+        makes the improvement possible?
+  \item When multi-agent and single-agent systems are compared, what is being
+        held constant, and does the reported advantage survive holding
+        computation constant?
+  \item On what basis do existing systems decide \emph{how much} to refine, and
+        is that basis a property of the task, of the model, or of the feedback
+        received?
+  \item How are such systems evaluated, and does the strength of the
+        benchmark's verifier affect the conclusion drawn?
+\end{enumerate}
+
+\subsection{What is deliberately out of scope}
+
+Three adjacent bodies of work are excluded, each for a stated reason.
+Training-time methods for improving reasoning -- reinforcement learning from
+human feedback, process reward models, and fine-tuning a model to critique
+itself -- are excluded because ARBITER treats the underlying model as a fixed,
+black-box service accessed over an API and changes only what happens around it.
+Retrieval-augmented generation is excluded because the project's task families
+are self-contained and introduce no external corpus. Agent safety, alignment
+and tool sandboxing are touched on only where they bear on measurement, since
+the project's sandbox exists to make execution-based verification possible
+rather than as a research contribution in itself.
+
+% ===================================================================== 2
+\section{Review Methodology}
+\label{sec:method}
+
+The review is a structured narrative synthesis. It is not a formal systematic
+review in the clinical sense -- no meta-analysis of effect sizes was attempted,
+because the primary sources report incommensurable metrics on
+non-overlapping benchmarks -- but the search, screening and extraction steps
+were specified in advance and are recorded here so that the corpus can be
+reconstructed and criticised.
+
+\subsection{Sources and search strategy}
+
+Four routes were used, in this order:
+
+\begin{itemize}
+  \item \textbf{Database search.} arXiv (cs.CL, cs.AI, cs.MA, cs.SE) and the
+        open proceedings of NeurIPS, ICLR, ICML, ACL, EMNLP and TACL, using
+        the query groups in Table~\ref{tab:queries}.
+  \item \textbf{Backward snowballing.} The reference lists of the two surveys
+        in the corpus~\cite{kamoi2024critical,survey2026workflow} and of the
+        compute-matching papers~\cite{tran2025compute,pace2026} were read in
+        full and candidate titles extracted.
+  \item \textbf{Forward snowballing.} Works citing Huang \emph{et
+        al.}~\cite{huang2024selfcorrect} and Tran and
+        Kiela~\cite{tran2025compute} were scanned, which is how the 2026
+        refinement-controller literature in Section~\ref{sec:controllers}
+        entered the corpus. That theme was not anticipated when the search
+        began and is the single most consequential addition the review made to
+        the project's original reading.
+  \item \textbf{Artefact inspection.} Where a paper published code, the
+        repository was consulted to confirm what the system actually does, as
+        distinct from what the paper says it does. This mattered for the
+        framework comparison in Section~\ref{sec:frameworks}.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{Query groups used in the database search, with the theme each was
+intended to populate.}
+\label{tab:queries}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.4cm} X@{}}
+\toprule
+\textbf{Theme} & \textbf{Query terms (combined with OR within a group)}\\
+\midrule
+Refinement & self-refine; iterative refinement; self-correction; self-repair;
+self-debugging; revision loop\\
+Verification & external verifier; execution feedback; unit test feedback;
+tool-interactive critique; LLM-as-a-judge; false acceptance\\
+Multi-agent & multi-agent LLM; agent framework; role specialisation; agent
+debate; mixture of agents\\
+Orchestration & workflow optimisation; adaptive orchestration; automated agent
+design; runtime graph; agent topology search\\
+Compute & compute-matched; budget-matched; test-time compute; equal token
+budget; repeated sampling; self-consistency\\
+Control & when to stop refining; stopping rule; confidence-gated; adaptive
+test-time compute; halting policy\\
+Evaluation & benchmark contamination; verifier strength; execution accuracy;
+failure taxonomy; agent failure modes\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Inclusion and exclusion criteria}
+
+A record was included if it satisfied all four of the following: it concerned
+inference-time behaviour of large language models; it either proposed a
+refinement, verification or orchestration mechanism, or evaluated one, or
+supplied a benchmark or taxonomy used to evaluate one; it reported enough of
+its method for the comparison in Section~\ref{sec:appraisal} to be made; and it
+was peer-reviewed or a preprint with a public implementation. A record was
+excluded if it was a blog post, a vendor announcement, or a secondary summary
+of another paper; if it addressed only training-time intervention; or if it
+reported a gain without stating the computational cost at which the gain was
+obtained, \emph{unless} the omission itself was the point being made about it.
+
+Three widely circulated items were excluded under the second criterion after
+being read, and this is worth recording because they are the kind of source a
+review of this topic is most likely to absorb by accident: two were commentary
+articles restating the equal-budget result without data of their own, and one
+was a secondary review site's summary whose reported figures disagreed with the
+abstract of the paper it summarised. Where this review cites a numerical claim,
+it cites the primary source; two such claims are flagged in
+Section~\ref{sec:threats} as taken from an abstract rather than from a full
+reading.
+
+\subsection{Corpus and screening}
+
+One hundred and three records were identified. Twenty-four were removed as
+duplicates or as superseded versions of the same preprint, leaving seventy-nine
+for title-and-abstract screening. Thirty-eight were excluded at that stage,
+predominantly for addressing training-time methods. Forty-one records were read
+in full and all forty-one are cited here. Table~\ref{tab:corpus} distributes
+them over the nine themes; the counts sum to forty-four rather than forty-one
+because three works are discussed under two themes.
+
+\begin{table}[htbp]
+\centering
+\caption{Distribution of the Final Corpus Over the Review's Themes}
+\label{tab:corpus}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.9cm}
+                              >{\raggedright\arraybackslash}X
+                              >{\centering\arraybackslash}p{1.6cm}
+                              >{\centering\arraybackslash}p{2.6cm}@{}}
+\toprule
+\textbf{\S} & \textbf{Theme} & \textbf{Works} & \textbf{Period}\\
+\midrule
+3.1 & Prompting and sampling as a baseline               & 4 & 2022--2023\\
+3.2 & Iterative refinement with a single model           & 5 & 2023--2024\\
+3.3 & The self-correction limit                          & 5 & 2023--2024\\
+3.4 & Execution and tools as the verifier                & 4 & 2023--2024\\
+3.5 & Role-specialised multi-agent frameworks            & 7 & 2023--2024\\
+3.6 & Automated and adaptive orchestration               & 5 & 2024--2026\\
+3.7 & Compute-matched evaluation                         & 4 & 2024--2026\\
+3.8 & Refinement controllers and stopping rules          & 4 & 2026\\
+3.9 & Failure taxonomies, benchmarks and verifiers       & 6 & 2018--2025\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Extraction}
+
+Each work read in full was recorded against a fixed schedule of eight fields:
+the mechanism proposed; the feedback source it relies on; whether that source
+is external to the generating model; what it holds constant when comparing
+against a baseline; whether the amount of refinement is fixed or varies; if it
+varies, the quantity it varies with; the benchmarks used; and the cost reported.
+The sixth field -- the quantity that effort varies with -- is the one that
+produced this review's central observation, and it is the column on which
+Table~\ref{tab:appraisal} is sorted.
+
+% ===================================================================== 3
+\section{Thematic Synthesis}
+\label{sec:synthesis}
+
+The nine themes are presented in the order the argument runs, not
+chronologically: a baseline is established, refinement is shown to improve on
+it, that improvement is shown to depend on external feedback, the sources of
+such feedback are examined, the architectures built around them are surveyed,
+their evaluation is shown to be confounded, and the 2026 attempts to control
+refinement effort are placed against that background.
+
+\subsection{Prompting and Sampling as the Baseline}
+\label{sec:baseline}
+
+Chain-of-thought prompting~\cite{wei2022cot} showed that eliciting intermediate
+reasoning steps improves performance on arithmetic and symbolic tasks, which
+established the single greedy pass with reasoning as the default baseline
+against which everything since has been measured. Self-consistency~\cite{wang2023selfconsistency}
+replaced the single pass with several independently sampled reasoning paths and
+a majority vote over their final answers, and reported substantial gains at
+proportionally greater cost.
+
+Self-consistency deserves emphasis out of proportion to how often it is used as
+a comparator, because it is the cheapest possible way of spending a larger
+budget: it adds no architecture whatsoever. Brown \emph{et
+al.}~\cite{brown2024monkeys} pushed the same idea to its limit, sampling
+hundreds of candidates per problem and finding coverage -- the chance that at
+least one sample is correct -- continuing to rise smoothly with the sample
+count. The practical lesson is uncomfortable for any structured system: before
+claiming that a design helps, one must rule out that drawing the same number of
+independent samples would have helped as much.
+
+ReAct~\cite{yao2023react} interleaved reasoning with tool actions, so that the
+model's intermediate steps could consult the world instead of only itself. It
+belongs here because it is the point at which the reasoning trace stops being a
+monologue and starts incorporating observations the model did not generate --
+the first step towards the external signal Section~\ref{sec:limit} shows to be
+indispensable.
+
+\subsection{Iterative Refinement with a Single Model}
+\label{sec:refine}
+
+Self-Refine~\cite{madaan2023selfrefine} had one model generate an output,
+critique that output, and revise it in light of its own critique, reporting
+improvements across a spread of tasks with no additional training.
+Reflexion~\cite{shinn2023reflexion} added episodic memory, keeping a verbal
+record of past failures so that later attempts need not repeat them.
+
+Two more specialised variants matter for this project because they introduce
+feedback from outside the model. Self-Debugging~\cite{chen2024selfdebug} had the
+model explain and then repair its own code, with execution results available to
+it; CRITIC~\cite{gou2024critic} made the critique step tool-interactive, so that
+a claim could be checked against a search engine, a calculator or an
+interpreter before being accepted. Both report that the external check is where
+the benefit concentrates.
+
+Olausson \emph{et al.}~\cite{olausson2024selfrepair} asked the obvious
+follow-up question for code: is self-repair worth its cost? Their answer was
+that the gains from repair are modest once the budget spent on repair is
+instead spent on generating more initial samples, and that repair improves most
+when the feedback comes from a stronger source than the model being repaired.
+This is a compute-matched argument made two years before the term settled, and
+it is the earliest work in the corpus to reach the conclusion that this project
+is built around.
+
+\subsection{The Self-Correction Limit}
+\label{sec:limit}
+
+Huang \emph{et al.}~\cite{huang2024selfcorrect} re-examined self-correction on
+reasoning tasks under a stricter protocol and found that, \emph{absent external
+feedback}, models do not reliably improve their own answers and frequently make
+them worse. Their diagnosis of the earlier positive results is the part that
+matters most: gains had often depended on oracle information leaking into the
+experimental setup, most commonly by allowing the loop to stop only once the
+answer was already correct. Remove the oracle and the loop degrades correct
+answers into incorrect ones about as often as the reverse.
+
+Independent work reached the same place from different directions. Stechly
+\emph{et al.}~\cite{stechly2023gpt4} found iterative prompting on graph
+colouring produced no improvement attributable to self-critique, and that an
+external verifier accounted for whatever gains appeared. Valmeekam \emph{et
+al.}~\cite{valmeekam2023plans} found the same for planning: the model's
+self-criticism of its own plans was not a reliable signal of plan quality.
+Kamoi \emph{et al.}~\cite{kamoi2024critical} surveyed the area and formulated
+the conclusion most precisely -- the question is not whether a model can revise
+its output, but whether anything in the loop is in a position to \emph{tell it
+that it is wrong}. Where a reliable external signal exists, correction works;
+where the model is its own only judge, it tends not to.
+
+The consequence for multi-agent design is sharper than it is usually taken to
+be. If a ``critic'' agent is simply another instance of the same model
+expressing an opinion, it inherits the whole of this limitation, and the extra
+call purchases confidence rather than correctness. Zheng \emph{et
+al.}~\cite{zheng2023judge} quantified the associated biases when a model is
+used as a judge, including a measurable preference for its own style of answer.
+Any design that treats a model's verdict as ground truth is therefore building
+on a known-unreliable foundation.
+
+\subsection{Execution and Tools as the Verifier}
+\label{sec:verifier}
+
+If external feedback is the active ingredient, the question becomes where to
+get it. AgentCoder~\cite{huang2023agentcoder} answered it for code by putting
+executed tests inside the loop, with a separate agent designing tests and the
+results of running them driving revision. This is the strongest available form
+of the signal: a failing assertion is not an opinion, it is an observation, and
+it names which check failed.
+
+EvalPlus~\cite{liu2023evalplus} is relevant for a different and slightly
+alarming reason. It showed that the standard code benchmarks under-test their
+problems, so that models were being credited with solutions more rigorous tests
+reject. A benchmark's verifier is itself a measuring instrument, and a weak one
+flatters whatever it measures. The implication generalises well beyond code:
+the strength of the verifier is not a detail of the experimental setup, it is a
+variable that determines the result.
+
+That observation leads directly to this review's most useful structural
+insight, which no single source in the corpus states but which follows from
+reading Sections~\ref{sec:limit} and~\ref{sec:verifier} together. External
+verifiers are not interchangeable. They differ in how precisely they identify
+what went wrong, and they can be ordered by it:
+
+\begin{itemize}
+  \item an executed unit test names the failing check and supplies a
+        traceback, so the feedback points at a location in the solution;
+  \item a SQL result-set comparison establishes that the returned rows are
+        wrong, and can show how they differ, but says nothing about which
+        clause of the query produced the error;
+  \item an exact-match check on a final numeric answer says only
+        ``wrong''.
+\end{itemize}
+
+All three are objective, external and non-negotiable. Only the first can be
+acted upon as a repair instruction. This distinction between a verifier's
+\emph{reliability} and its \emph{localisation} is the conceptual pivot of this
+review, and Section~\ref{sec:design} turns it into a measurable quantity.
+
+\subsection{Role-Specialised Multi-Agent Frameworks}
+\label{sec:frameworks}
+
+A large family of systems distributes the work across several model instances
+with distinct roles. AutoGen~\cite{wu2023autogen} provides conversable agents
+that solve tasks by talking to one another. MetaGPT~\cite{hong2023metagpt}
+encodes software-company roles -- product manager, architect, engineer -- as
+agents exchanging structured documents. ChatDev~\cite{qian2023chatdev}
+organises a comparable cast into a waterfall of phases.
+CAMEL~\cite{li2023camel} studies role-playing communication between two agents
+as an object of interest in itself.
+
+A second family has agents disagree rather than divide labour. Multi-agent
+debate~\cite{du2024debate} has several instances argue towards a consensus
+answer and reports improved factuality and reasoning;
+ChatEval~\cite{chan2024chateval} applies the same structure to evaluation; and
+Mixture-of-Agents~\cite{wang2024moa} layers several models so that each
+refines the previous layer's collective output.
+
+These systems are powerful and general, and their generality is precisely what
+makes them hard to learn from. When a framework can construct an arbitrary
+conversation, an outcome cannot be attributed to any particular design
+decision; and when the agents are instances of one model, the debate family
+runs squarely into Section~\ref{sec:limit}, since a consensus among
+instances of the same model is not external feedback no matter how many
+instances participate. The repositories were inspected for the three
+frameworks above, and in each case the number of model calls per task is a
+consequence of how the conversation unfolds rather than a quantity the
+experiment controls, which makes the comparisons in
+Section~\ref{sec:compute} impossible to perform after the fact.
+
+\subsection{Automated and Adaptive Orchestration}
+\label{sec:adaptive}
+
+A static workflow spends the same effort on an easy task and a hard one, which
+is the motivation for choosing the workflow per task. DyLAN~\cite{liu2024dylan}
+selects which agents participate at runtime and prunes those contributing
+little. GPTSwarm~\cite{zhuge2024gptswarm} treats the agent system as a graph
+and optimises its edges. ADAS~\cite{hu2024adas} searches over programs that
+define agentic systems, and AFlow~\cite{zhang2025aflow} applies Monte Carlo
+tree search to the space of workflows. The survey by Yue \emph{et
+al.}~\cite{survey2026workflow} organises this literature by the moment at which
+the workflow's structure is fixed -- statically, before execution, or edited
+during it -- and flags expressivity versus verifiability as an open problem.
+
+The justification offered across this theme is consistently about efficiency:
+do not pay for machinery a task does not need. That justification implies a
+specific experiment -- compare against a single agent given the same total
+spend -- and it is the experiment this theme does not generally run. The
+comparison is nearly always against a static multi-agent baseline or against a
+single greedy call, and in neither case is the budget equalised. This is not a
+criticism of adaptivity as an idea; adaptivity may well pay. It is an
+observation that the claim, in the form it is made, remains largely untested.
+
+\subsection{Compute-Matched Evaluation}
+\label{sec:compute}
+
+Snell \emph{et al.}~\cite{snell2024scaling} established test-time compute as a
+resource that can be allocated well or badly, showing that for a fixed budget
+the allocation strategy materially changes the outcome. That reframing makes the
+budget a first-class experimental variable rather than an implementation
+detail.
+
+Tran and Kiela~\cite{tran2025compute} applied the reframing to the multi-agent
+question directly, holding the number of reasoning tokens constant between
+single-agent and multi-agent configurations on multi-hop reasoning. Their
+finding was that single-agent systems match or outperform multi-agent systems
+under equal thinking-token budgets across several model families, and they
+offer an information-theoretic argument for why one should expect this: an
+ideal single agent with access to the same information cannot have a worse
+minimum error rate than a pipeline that partitions that information between
+stages. They are careful about the scope of the claim -- multi-agent
+configurations become competitive where a single agent's use of its context
+degrades, for instance on long or noisy inputs.
+
+PACE~\cite{pace2026} generalised the correction into an evaluation protocol.
+Its argument is that comparing a multi-agent system against a single greedy
+pass conflates three distinct things -- coordination, additional samples, and
+additional test-time compute -- and that a gain should be credited to
+coordination only against a baseline declaring at least as many resources.
+Re-analysing nine studies covering several hundred configurations under that
+rule, it reports that multi-agent systems average slightly \emph{below} their
+matched baselines and fail to beat them in the large majority of comparable
+contrasts.
+
+Taken with Brown \emph{et al.}~\cite{brown2024monkeys} from
+Section~\ref{sec:baseline}, this theme supplies the control that the rest of
+the literature lacks. The appropriate comparator for a system making five calls
+is not one call; it is five calls spent the simplest way, on independent
+samples.
+
+\subsection{Refinement Controllers and Stopping Rules}
+\label{sec:controllers}
+
+This theme was not in the project's original reading and was found by forward
+snowballing. It is the most recent work in the corpus, and it is the theme
+against which this project's contribution must be positioned honestly, because
+it addresses the same question.
+
+CoRefine~\cite{corefine2026} trains a small controller that reads the
+generator's token-level confidence trace and decides whether to halt, re-check,
+or try a different approach, reporting large token reductions against
+fixed-sample baselines. SVR~\cite{svr2026} learns a joint
+verdict-and-confidence representation with reinforcement learning and uses
+confidence-gated stopping, deliberately keeping external verifier signals out
+of its prompts. DISC~\cite{disc2026} places a binary judgment gate over
+successive refinement passes, and reports -- importantly for this project --
+that its gains depend on whether the same-model judge is strong enough to
+engage the gate at all; where the judge is weak, the method neither helps nor
+hurts.
+
+VRR-Stop~\cite{vrrstop2026} is the closest prior work to this project and must
+be credited as such. It models a noisy verify-repair loop with four parameters
+separating the verifier's false acceptances and false rejections from the
+repairer's tendency to improve or damage a candidate, and derives a stopping
+rule from the estimated model. Recognising that the rule itself becomes
+unreliable when the verifier carries almost no discriminating information, the
+authors pair it with an estimation-free fallback that replaces the current
+candidate only when the verification margin is sufficient. On a stressed
+arithmetic setting they report a large improvement in final validity over fixed
+five-round repair at a fraction of the repair rounds.
+
+Three observations follow, and together they define the space this project
+occupies:
+
+\begin{enumerate}
+  \item \textbf{The gating quantity is almost always internal.} CoRefine and
+        SVR gate on the generator's own confidence, and DISC on a same-model
+        judge's verdict. Section~\ref{sec:limit} is precisely the result that
+        makes these quantities suspect: they are the model assessing itself,
+        which is what Huang \emph{et al.} and Kamoi \emph{et al.} identify as
+        the unreliable case. DISC's own finding -- that the method does
+        nothing when the judge is weak -- is this limitation appearing in the
+        data.
+  \item \textbf{Where the gating quantity is external, it is the verifier's
+        reliability that is modelled, not its localisation.} VRR-Stop asks how
+        often the verifier is \emph{wrong}. Neither it nor any other work in
+        the corpus asks how \emph{specific} the verifier's output is -- whether
+        it names the failing unit or merely reports a mismatch -- even though
+        Section~\ref{sec:verifier} shows that two equally reliable verifiers
+        can differ completely on this axis.
+  \item \textbf{The alternative to refining is treated as stopping, not as
+        spending the budget differently.} The controllers decide between
+        another repair round and halting. None of them treats an independent
+        re-sample as the competing use of the remaining budget, which is what
+        Section~\ref{sec:compute} identifies as the strongest baseline
+        available.
+\end{enumerate}
+
+\subsection{Failure Taxonomies, Benchmarks and Verifier Strength}
+\label{sec:bench}
+
+Cemri \emph{et al.}~\cite{cemri2025mast} asked why multi-agent systems fail and
+produced MAST, an empirically grounded taxonomy built from annotated traces of
+real systems. Two of its categories bear directly on this project. \emph{Step
+repetition} -- the loop regenerating work it has already produced -- is among
+the most common single failure modes in their analysis, and is detectable
+mechanically. \emph{Incorrect verification} covers a reviewer accepting a wrong
+solution, which is the false-accept behaviour that any design relying on a
+critic must measure rather than assume away.
+
+On benchmarks, MBPP~\cite{austin2021mbpp} with the EvalPlus test
+suites~\cite{liu2023evalplus} supplies executed unit tests;
+Spider~\cite{yu2018spider} established execution accuracy for text-to-SQL,
+where a query counts as correct if it returns the right rows;
+GSM8K~\cite{cobbe2021gsm8k} supplies arithmetic word problems checkable only by
+their final answer. SWE-bench~\cite{jimenez2024swebench} extends execution-based
+evaluation to repository-scale tasks with the project's own test suite as the
+verifier. Lightman \emph{et al.}~\cite{lightman2024verify} is cited here for its
+framing rather than its method: it demonstrates that verification is separable
+from generation and can be made substantially more informative by operating on
+intermediate steps instead of final answers, which is the same axis this review
+calls localisation.
+
+The three benchmark families above are not three popular datasets that happen
+to be convenient. Ordered by what their verifiers can say -- names the failing
+check, reports a mismatch, says only ``wrong'' -- they form a graded
+instrument for testing whether verifier localisation governs the value of
+refinement. That is how this project uses them.
+
+% ===================================================================== 4
+\section{Critical Appraisal}
+\label{sec:appraisal}
+
+Table~\ref{tab:appraisal} compares the corpus on the three properties the
+review's questions reduce to: what supplies the feedback and whether it is
+external to the generator; what is held constant when the work compares itself
+against a baseline; and -- the column that matters most -- the quantity that
+governs how much refinement is performed. The table is sorted by that last
+column, so that works sharing a control strategy sit together regardless of
+their vintage.
+
+\begin{table}[htbp]
+\centering
+\caption{The Corpus Appraised on Feedback Source, Experimental Control and the
+Quantity That Governs Refinement Effort}
+\label{tab:appraisal}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.75cm}
+                              >{\raggedright\arraybackslash}p{2.6cm}
+                              >{\raggedright\arraybackslash}p{2.45cm}
+                              >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Work} & \textbf{Feedback source} & \textbf{Held constant} &
+\textbf{Effort governed by}\\
+\midrule
+CoT~\cite{wei2022cot}                      & none & n/a & no refinement\\
+Self-consistency~\cite{wang2023selfconsistency} & none (vote) & sample count &
+fixed sample count\\
+Repeated sampling~\cite{brown2024monkeys}  & none (vote) & sample count &
+fixed sample count\\
+\midrule
+Self-Refine~\cite{madaan2023selfrefine}    & model, internal & nothing &
+fixed schedule\\
+Reflexion~\cite{shinn2023reflexion}        & model + env.\ memory & nothing &
+fixed schedule\\
+AgentCoder~\cite{huang2023agentcoder}      & executed tests & nothing &
+fixed schedule\\
+Self-Debugging~\cite{chen2024selfdebug}    & execution & nothing &
+fixed schedule\\
+CRITIC~\cite{gou2024critic}                & external tools & nothing &
+fixed schedule\\
+Debate~\cite{du2024debate}                 & peer models & nothing &
+fixed rounds\\
+ChatEval~\cite{chan2024chateval}           & peer models & nothing &
+fixed rounds\\
+MoA~\cite{wang2024moa}                     & peer models & nothing &
+fixed layers\\
+AutoGen~\cite{wu2023autogen}               & configurable & nothing &
+conversation-dependent\\
+MetaGPT~\cite{hong2023metagpt}             & role review & nothing &
+fixed phases\\
+ChatDev~\cite{qian2023chatdev}             & role review & nothing &
+fixed phases\\
+CAMEL~\cite{li2023camel}                   & peer model & nothing &
+conversation-dependent\\
+\midrule
+DyLAN~\cite{liu2024dylan}                  & peer models & nothing &
+agent importance score\\
+GPTSwarm~\cite{zhuge2024gptswarm}          & task reward & nothing &
+optimised graph edges\\
+ADAS~\cite{hu2024adas}                     & task reward & nothing &
+searched program\\
+AFlow~\cite{zhang2025aflow}                & task reward & nothing &
+searched workflow\\
+\midrule
+Self-repair study~\cite{olausson2024selfrepair} & execution & token budget &
+fixed schedule (analysed)\\
+Snell \emph{et al.}~\cite{snell2024scaling} & verifier & token budget &
+allocation strategy\\
+Tran and Kiela~\cite{tran2025compute}      & none & thinking tokens &
+fixed per configuration\\
+PACE~\cite{pace2026}                       & varies & declared resources &
+fixed per configuration\\
+\midrule
+CoRefine~\cite{corefine2026}               & self-confidence & nothing &
+\textbf{generator confidence}\\
+SVR~\cite{svr2026}                          & self-confidence & nothing &
+\textbf{generator confidence}\\
+DISC~\cite{disc2026}                        & same-model judge & nothing &
+\textbf{judge verdict}\\
+VRR-Stop~\cite{vrrstop2026}                 & external verifier & nothing &
+\textbf{verifier error rates}\\
+\midrule
+\textbf{ARBITER} & \textbf{external validators} &
+\textbf{token budget} &
+\textbf{verifier localisation $\times$ trajectory movement}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Read down the final column, the corpus falls into five regimes. The earliest
+work performs no refinement and controls nothing. The large middle band refines
+on a fixed schedule, whatever the feedback says. The orchestration band varies
+structure, but by searching or optimising it offline against task reward rather
+than by reading what happened during the run. The compute-matched band fixes
+the experimental control this review argues for, but holds each configuration's
+refinement policy fixed. The 2026 controller band varies effort at runtime, and
+does so on an internal quantity in three cases out of four.
+
+Two cells of the table are empty across the entire corpus except the final row.
+No reviewed work both equalises the budget when comparing against a single
+agent \emph{and} varies its refinement effort according to a property of the
+external feedback it received. Those are the two gaps.
+
+% ===================================================================== 5
+\section{Issues Identified in the Literature}
+\label{sec:issues}
+
+The synthesis exposes five issues. The first four are limitations of the
+reviewed work; the fifth is a limitation of this review's own object of study
+and is recorded because it shaped the project's measurement design.
+
+\subsection*{Issue 1 --- The comparison is against the wrong baseline}
+
+Multi-agent and refinement systems are overwhelmingly compared against a single
+greedy call. Because every such system spends more computation than that
+baseline, the comparison cannot distinguish a benefit of structure from a
+benefit of expenditure. Tran and Kiela~\cite{tran2025compute} and
+PACE~\cite{pace2026} show that when the budget is equalised the reported
+advantage largely evaporates; Olausson \emph{et
+al.}~\cite{olausson2024selfrepair} had reached the same conclusion for code
+repair. The consequence is that most of the literature surveyed in
+Sections~\ref{sec:refine} and~\ref{sec:frameworks} does not support the claim
+it is read as supporting.
+
+\subsection*{Issue 2 --- Refinement is unconditional}
+
+In the middle band of Table~\ref{tab:appraisal}, the loop runs a fixed number
+of times, or until an oracle says to stop. It does not consult the content of
+the feedback it received. Given Section~\ref{sec:limit}, this is not a
+neutral default: where feedback carries no actionable information,
+unconditional refinement is the regime in which self-correction is known to
+degrade correct answers. A fixed schedule therefore guarantees that some
+budget is spent in the one regime the literature identifies as harmful.
+
+\subsection*{Issue 3 --- Where effort is gated, it is gated on the model's own
+assessment}
+
+The 2026 controllers do vary effort, but CoRefine~\cite{corefine2026} and
+SVR~\cite{svr2026} gate on the generator's confidence and
+DISC~\cite{disc2026} on a same-model judge. These are internal quantities, and
+Sections~\ref{sec:limit} and~\ref{sec:verifier} are precisely the results that
+make them unreliable: a model's confidence in a wrong answer is not evidence,
+and a model judging its own work exhibits documented biases~\cite{zheng2023judge}.
+DISC reports the symptom directly -- no effect when the judge is weak.
+
+\subsection*{Issue 4 --- Verifier localisation is never the control variable}
+
+Where an external signal is used, it is treated as a single undifferentiated
+input. VRR-Stop~\cite{vrrstop2026}, the only work in the corpus to model the
+verifier explicitly, models how often it is \emph{wrong}, not how
+\emph{specific} it is. Yet Section~\ref{sec:verifier} establishes that a unit
+test, a result-set comparison and a final-answer match are equally reliable and
+completely different in what they permit a repair step to do. No reviewed work
+uses that difference, either as a control signal inside the system or as an
+independent variable in an experiment.
+
+\subsection*{Issue 5 --- Verifier strength silently determines the result}
+
+EvalPlus~\cite{liu2023evalplus} showed that a weak verifier credits wrong
+solutions. The corollary for an experiment is that a task family whose verifier
+is strong may already be solved at the first attempt, leaving refinement no
+headroom to demonstrate anything, while a family with a weak verifier has
+abundant headroom and no actionable signal with which to exploit it. Any study
+reporting a single aggregate number across families of differing verifier
+strength is reporting a quantity whose value depends on the mixture it happened
+to choose. Measurement must therefore be stratified by verifier strength, not
+pooled.
+
+% ===================================================================== 6
+\section{From the Identified Issues to a Proposed Solution}
+\label{sec:design}
+
+This section derives the project's design from Section~\ref{sec:issues}. The
+derivation is presented as a chain so that it can be disputed at any link: each
+design decision is stated together with the issue that forced it and the way it
+is made falsifiable.
+
+\subsection{The policy the literature implies but does not state}
+
+Two results in the corpus point in opposite directions, and both are credible.
+
+\begin{itemize}
+  \item Huang \emph{et al.}~\cite{huang2024selfcorrect} and
+        Kamoi \emph{et al.}~\cite{kamoi2024critical}: refinement works when an
+        external verifier supplies the signal, and not otherwise.
+  \item Tran and Kiela~\cite{tran2025compute} and PACE~\cite{pace2026}: at
+        equal budget, independent sampling matches or beats structured
+        multi-agent effort.
+\end{itemize}
+
+Neither is a statement about when to do which, yet together they imply one
+immediately:
+
+\begin{quote}
+\itshape
+Refine while the verifier's feedback is actually informative; re-sample when it
+is not.
+\end{quote}
+
+The reviewed systems implement only the degenerate cases of this policy. The
+refinement band of Table~\ref{tab:appraisal} refines unconditionally; the
+compute-matched band re-samples unconditionally. Neither consults the feedback.
+Making that sentence operational requires answering one question the literature
+leaves open: what does ``informative'' mean, measured from what already
+happened, without an oracle and without asking the model to assess itself?
+
+\subsection{Decision 1 --- Informativeness as localisation times movement}
+
+Issue 4 supplies the first factor and Issue 2 the second.
+
+\textbf{Localisation} is how precisely the verdict identifies what went wrong,
+taken from the ladder in Section~\ref{sec:verifier}: an executed unit test that
+names the failing check scores $1.0$; a result-set mismatch that establishes
+the rows are wrong but not which clause is at fault scores $0.5$; a
+final-answer match that says only ``wrong'' scores $0.0$. The value is
+published by the validator that produced the verdict, because only the
+validator knows what kind of signal it generated -- the same SQL validator
+emits a syntax error naming the offending token in one case and an
+unlocalised row mismatch in another. A verdict that is not objective scores
+$0.0$ regardless of what it says, which is how Issue 3 is answered in code: an
+advisory critic's opinion cannot raise the gate at any weight.
+
+\textbf{Movement} is whether acting on the feedback is still changing anything:
+either the score improved, or the feedback itself is new. If neither holds, the
+loop is repeating a move that has already failed, which is MAST's step
+repetition~\cite{cemri2025mast} observed as it happens rather than classified
+afterwards.
+
+The two are combined multiplicatively, $I = \text{localisation} \times
+\text{movement}$, and the choice of product over sum is a substantive one. A
+sum would let strong localisation alone keep a stalled trajectory alive, which
+is the exact situation the gate exists to escape, and it would let feedback that
+is novel but unactionable -- a different wrong number on every attempt -- score
+as informative. Refinement needs feedback that can be acted upon \emph{and}
+evidence that acting on it is still achieving something; lose either and the
+remaining budget is better spent on an independent attempt.
+
+\subsection{Decision 2 --- One threshold, with published endpoints}
+
+The policy has a single parameter, a threshold $\tau$ applied to $I$. Its
+degenerate settings recover two positions already in the literature:
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Setting} & \textbf{Behaviour} & \textbf{Equivalent to}\\
+\midrule
+$\tau = 0$   & refine always   & unconditional refinement~\cite{madaan2023selfrefine}\\
+$\tau > 1$   & re-sample always & budget-matched sampling~\cite{tran2025compute}\\
+$0 < \tau \le 1$ & decide per iteration & the proposed policy\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+This property is worth more than it may appear. It makes the contribution an
+\emph{interpolation between two published policies} rather than a new framework,
+which means the ablation over $\tau$ has its endpoints measured by the main
+experiment at no additional cost, and a claim of benefit must survive
+comparison against both of its own limits rather than against a single greedy
+baseline. The operating value was fixed at $\tau = 0.35$ before any measurement
+was taken, chosen from the localisation ladder alone -- below the SQL rung of
+$0.5$ and above the arithmetic rung of $0.0$, so that a family whose verifier
+can point at something refines and a family whose verifier cannot does not --
+and the ablation reports the curve rather than the best point.
+
+\subsection{Decision 3 --- Budget matching as the primary control}
+
+Issue 1 requires that the comparison hold spend constant. The project therefore
+measures per-task token consumption for every run and constructs a
+single-agent control whose allowance equals what the adaptive condition
+actually spent \emph{on that task}, rather than a nominal average. The
+conditions are:
+
+\begin{itemize}
+  \item \textbf{A} --- one-shot single agent, the conventional baseline;
+  \item \textbf{A+} --- single agent, re-sampled, budget-matched per task to
+        what condition D spent, which is the control
+        Issue 1 demands;
+  \item \textbf{B} --- unconditional generate--validate--refine, the
+        $\tau = 0$ endpoint;
+  \item \textbf{C} --- B with an added advisory critic, which exists to
+        measure the false-accept rate Issue 3 predicts;
+  \item \textbf{D} --- adaptive role selection without the gate;
+  \item \textbf{E} --- signal-gated refinement, the contribution.
+\end{itemize}
+
+\subsection{Decision 4 --- Stratification by verifier strength}
+
+Issue 5 forbids a single pooled number. The benchmark is therefore built from
+three families chosen because their verifiers occupy the three rungs of the
+localisation ladder -- executed unit tests over MBPP-derived
+tasks~\cite{austin2021mbpp,liu2023evalplus}, execution-accuracy comparison for
+SQL in the manner of Spider~\cite{yu2018spider}, and final-answer matching for
+GSM8K-style arithmetic~\cite{cobbe2021gsm8k} -- and every result is reported per
+family before it is reported in aggregate. Verifier strength is the independent
+variable, not a nuisance.
+
+\subsection{Decision 5 --- The critic is recorded, never trusted}
+
+Issue 3 and Zheng \emph{et al.}~\cite{zheng2023judge} together imply that a
+model's verdict must not be allowed to terminate a run. Condition C's critic
+therefore produces an advisory verdict that is written to the trace and
+excluded from the gate and from the acceptance decision, which converts a
+design risk into a measurement: how often would the critic have accepted a
+solution the objective validator rejects.
+
+\subsection{How this differs from the closest prior work}
+
+Against the controller band of Table~\ref{tab:appraisal}, three differences
+are claimed, each of them narrow and checkable:
+
+\begin{enumerate}
+  \item \textbf{The gating quantity is a property of the external verifier's
+        output, not of the model.} CoRefine~\cite{corefine2026} and
+        SVR~\cite{svr2026} read generator confidence;
+        DISC~\cite{disc2026} reads a same-model judge. The proposed gate reads
+        what an objective validator declared about its own signal and discards
+        model opinion entirely.
+  \item \textbf{It measures the verifier's specificity, not its reliability.}
+        VRR-Stop~\cite{vrrstop2026} estimates a four-parameter noise model of
+        verifier error. The proposed gate requires no estimation and no
+        calibration: localisation is declared by the validator, movement is
+        read from the run's own accounting. The two approaches are
+        complementary rather than competing -- a verifier can be reliable and
+        unlocalised, or specific and occasionally wrong -- and a combination of
+        the two is the most promising extension this review identifies.
+  \item \textbf{The alternative to refining is an independent sample, not
+        halting.} Every controller in the corpus chooses between another repair
+        round and stopping. Because Section~\ref{sec:compute} identifies
+        independent sampling at equal budget as the strongest available
+        baseline, the proposed gate spends the budget it declines to spend on
+        refinement there instead, which is what makes the policy a genuine
+        interpolation between the two literatures rather than an early-exit
+        heuristic.
+\end{enumerate}
+
+\subsection{Traceability}
+
+Table~\ref{tab:trace} records the mapping in full, so that no design decision in
+the project is without a documented cause in the literature.
+
+\begin{table}[htbp]
+\centering
+\caption{Each Identified Issue, the Design Decision It Forced, and the
+Measurement That Tests It}
+\label{tab:trace}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.2cm}
+                              >{\raggedright\arraybackslash}p{4.3cm}
+                              X@{}}
+\toprule
+\textbf{Issue} & \textbf{Design decision} & \textbf{How it is made falsifiable}\\
+\midrule
+1. Wrong baseline & Condition A+: single agent, re-sampled, budget-matched per
+task to D's actual spend & If the adaptive conditions do not beat A+, the
+project reports that they do not\\
+2. Unconditional refinement & The gate: refine only while $I \ge \tau$ &
+Condition E against condition B, paired on the same tasks and seeds\\
+3. Internal gating signals & Non-objective verdicts score $0.0$; the critic is
+advisory only & The false-accept rate of condition C's critic is counted and
+reported\\
+4. Localisation ignored & Localisation declared by each validator and used as a
+gate factor & Ablation over $\tau$, with the $\tau=0$ and $\tau>1$ endpoints
+measured by other conditions\\
+5. Verifier strength confounds & Three families spanning the localisation
+ladder; all results stratified & Per-family results reported before any
+aggregate\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ===================================================================== 7
+\section{How the Proposed Solution Was Tested}
+\label{sec:validation}
+
+A review that ends at a proposal is an essay. This one ends at a measurement,
+and the protocol is stated here because the review's argument is only as good
+as the experiment it motivates. Full results are reported in Chapter~6 of the
+companion project report; what follows is the design and the headline evidence.
+
+\subsection{Protocol}
+
+A frozen benchmark of sixty tasks, ARBITER-60, is stratified across the three
+verifier-strength families of Section~\ref{sec:bench}, twenty tasks each. Every
+task is run under each condition of Section~\ref{sec:design} at three seeds,
+and every run appends a complete event trace -- each model call, each verdict,
+each gate reading with its localisation, movement and resulting decision -- to
+an append-only file. All reported numbers are computed from those traces by a
+single script, so no figure in the report or in the deck is typed by hand.
+
+Three measures guard against the errors this review found in the literature.
+Comparisons between conditions are paired on the same task and seed and tested
+with McNemar's test~\cite{mcnemar1947}, because the conditions are not
+independent samples; proportions carry Wilson intervals~\cite{wilson1927}
+rather than normal approximations, which matter at these sample sizes; and the
+family of comparisons is corrected by Holm's method~\cite{holm1979}. Failures
+are classified against MAST~\cite{cemri2025mast} rather than against categories
+invented for the occasion.
+
+\subsection{Headline evidence}
+
+\input{evidence}
+
+\subsection{What the mechanism did}
+
+Two things in Table~\ref{tab:evidencegate} are worth more than any pass rate.
+
+First, the gate reproduced the localisation ladder of Section~\ref{sec:verifier}
+without being told it. Nothing in the implementation keys on the family name:
+each validator declares the localisation of its own output, and the gate
+multiplies that by trajectory movement. The result is that the gate chose to
+refine on every code decision, on roughly a quarter of SQL decisions, and on
+none of the arithmetic ones. The ladder that the review derived by reading
+papers is visible in the system's behaviour as a measured quantity.
+
+Second, the interpolation property of Section~\ref{sec:design} holds
+empirically and not merely by construction. On arithmetic, where mean
+informativeness is exactly zero, the gate re-samples on every decision, which
+should reduce condition E to condition A+ on that family. It does: the two
+conditions' arithmetic pass rates agree to within a point. A mechanism that
+collapses onto the published policy its theory says it should collapse onto is
+a mechanism that is doing what its description claims.
+
+\subsection{What the evidence did to the hypothesis}
+
+The headline result is mixed, and is reported as such.
+
+Signal-gated refinement beats the sampling endpoint it interpolates from:
+against condition A+, the budget-matched single agent, it wins eight of the
+discordant pairs and loses none. It does not beat the refinement endpoint:
+against condition B it is within noise, winning four tasks and losing two over
+180 pairs. Against condition D -- adaptive role selection with no gate -- it is
+behind, solving three tasks D did not while failing eleven that D solved.
+Gating therefore improved on never refining and did not improve on always
+refining, which makes its defensible claim efficiency rather than accuracy:
+condition E reaches its result for roughly a quarter fewer tokens per solved
+task than condition D.
+
+A second result cuts against this review's own argument and is the more
+important of the two. At matched budget the adaptive conditions beat repeated
+sampling decisively -- condition D wins eleven discordant pairs to none. That
+is the opposite of what Tran and Kiela~\cite{tran2025compute} and
+PACE~\cite{pace2026} predict, and Section~\ref{sec:threats} records it as a
+boundary on the review's central methodological claim rather than explaining it
+away. The likeliest difference is the setting: their result is obtained on
+multi-hop reasoning with large models, where sampled attempts are diverse and a
+vote over them is informative, while these are short tasks with a small model
+whose repeated samples are highly correlated. Notably, unconditional refinement
+alone did \emph{not} beat the matched baseline here; only per-task adaptation
+did.
+
+The interesting part is \emph{why} it lost, because it bears directly on the
+literature this review is built from. The gate declines to refine when the
+verifier cannot localise, and the family where it never refines is arithmetic.
+Yet arithmetic is exactly where ungated refinement gained the most: condition D
+reaches 75 per cent there against the one-shot baseline's 53 per cent, and
+condition E, having resampled instead, reaches 63. Refinement on feedback that
+says only ``wrong'' was not wasted in this setting -- it was the single largest
+source of gain in the whole experiment.
+
+That is evidence against the strong reading of Huang \emph{et
+al.}~\cite{huang2024selfcorrect} on which the gate's premise rests, and it
+deserves to be stated plainly rather than explained away. Two readings are
+consistent with it, and the present data cannot separate them. The first is
+that re-attempting a problem after seeing a failed attempt is not the same
+operation as self-correction: the model is not being asked to find the flaw in
+its own reasoning, only to try again knowing that the previous answer was
+wrong, and the discarded attempt may function as a useful negative constraint
+even when it carries no diagnostic content. The second is that the gate's
+movement factor is too blunt, retiring a trajectory after a fixed patience
+rather than when the evidence says it has stopped improving.
+
+A third factor is independent of both and has nothing to do with the gate.
+Benefit across the experiment tracks \emph{headroom} at least as strongly as it
+tracks verifier strength. On code the one-shot baseline already solves
+ninety-five per cent of tasks, so no amount of informative feedback has much
+left to win; on arithmetic the baseline leaves nearly half the tasks unsolved.
+Verifier localisation governs whether refinement \emph{can} act; headroom
+governs whether there is anything left for it to act \emph{on}. The gate reads
+the first and is blind to the second, and on this benchmark the second
+dominated.
+
+\subsection{Status of the evidence}
+
+Three limits on the above must be stated.
+
+Condition A+, the budget-matched control that Issue~1 demands, ran to
+completion, but fifty-eight of its task-runs terminated with an infrastructure
+error when the single remaining API key reached its daily quota. Those rows are
+missing data rather than failed attempts and are excluded from every figure
+here, leaving 122 usable pairs. The exclusion is not a detail: because paired
+tests intersect on task--seed keys, leaving them in counted a quota outage as
+the baseline failing tasks it never attempted, and made the controlled
+comparison appear roughly five times more decisive than it is. Condition C was
+interrupted the same way and holds only thirteen runs, which is why RQ3 --- the
+critic's false-accept rate, the measurement Issue~3 calls for --- is not
+reported at all.
+
+The ablation over $\tau$ did not run, so the claim that the operating point
+beats its own endpoints is supported only for the endpoints other conditions
+measure and not for the interior of the curve.
+
+All of this is visible in Table~\ref{tab:evidence} as run counts rather than
+described in prose, so a reader can see the shortfall directly.
+
+% ===================================================================== 8
+\section{Threats to the Validity of This Review}
+\label{sec:threats}
+
+Five limitations are recorded.
+
+\textbf{Search recency and the 2026 band.} The controller literature of
+Section~\ref{sec:controllers} appeared while this project was being built, and
+it was found by forward snowballing rather than by the original search. Work
+published after the search closed is necessarily absent, and in a subfield
+moving at this rate that is a material limitation rather than a formality.
+
+\textbf{Two numerical claims taken from abstracts.} The figures attributed to
+PACE~\cite{pace2026} and VRR-Stop~\cite{vrrstop2026} were read from the
+abstract and the published HTML of those papers, not from a full reading of
+their experimental sections. They are reported here as the authors' claims and
+are not relied upon for any quantitative statement about this project.
+
+\textbf{Single reviewer.} Screening and extraction were performed by one
+person, with no second rater and therefore no inter-rater agreement statistic.
+The extraction schedule in Section~\ref{sec:method} is published to make the
+judgements inspectable, but it does not make them independent.
+
+\textbf{Publication and venue bias.} Negative results about refinement are
+under-represented in the literature by construction, which means the balance of
+the corpus probably overstates how well refinement works. This cuts in the
+direction of the review's own conclusion and so should be treated as a reason
+for caution rather than as support for it.
+
+\textbf{The review's central claim did not replicate here.} Section~\ref{sec:compute}
+is the methodological backbone of this review, and the experiment it motivated
+contradicted it: at matched budget the adaptive system beat repeated sampling
+decisively rather than tying with it. This is one small model on short tasks
+against published results on large models and multi-hop reasoning, so it does
+not refute those results; but a review should record where its own argument
+failed to hold, and this is that place. The narrower form that did survive is
+that \emph{unconditional refinement} gains nothing over matched sampling --- it
+is per-task adaptation, not refinement, that paid.
+
+\textbf{Model and scale.} The experiment that tests the proposal runs against a
+single small, free-tier model. The review's reasoning is about the structure of
+feedback and should not depend on model scale, but that is an argument, not
+evidence, and the claim is therefore limited to the regime measured.
+
+% ===================================================================== 9
+\section{Conclusion}
+
+Reading this corpus in order produces a conclusion none of its individual
+members state. Refinement of language-model output is valuable exactly insofar
+as something outside the model can say what is wrong with the current attempt;
+a model consulting itself does not qualify; and once the budget is held equal,
+the simplest alternative use of that budget -- another independent sample -- is
+a far stronger competitor than the literature's customary single-call baseline
+admits. Those three facts jointly imply a policy of spending refinement only
+while the external feedback remains actionable, and sampling otherwise. The
+reviewed work implements the two endpoints of that policy and, in its most
+recent contributions, gates effort on quantities the first fact identifies as
+unreliable.
+
+The project this review supports occupies the space those observations leave
+open. Its mechanism reads two things that are already available for free at the
+moment a decision must be made -- how precisely the external validator
+localised the fault, and whether acting on that feedback is still moving the
+trajectory -- multiplies them, and compares the product against a single
+threshold whose degenerate settings reproduce two published policies. Its
+experiment supplies the control the adaptive-orchestration literature omits, by
+matching the budget per task rather than per configuration, and stratifies every
+result by verifier strength rather than pooling across it.
+
+The most useful thing this review did for the project was not finding support.
+It was finding VRR-Stop and the confidence-gated controllers of 2026, which
+narrowed a claim of novelty that would not have survived a viva in its original
+form; and it was supplying the frame in which the project's own results are
+legible. The gate works as described. It beats the sampling endpoint and not
+the refinement one, so what it earns is efficiency rather than accuracy.
+
+Two findings cut against the arguments assembled above, and they are the ones
+worth carrying away. At matched budget, adaptation beat sampling here, where
+the compute-matching literature predicts a tie -- though unconditional
+refinement did not, which locates the critique precisely. And refinement after
+a failed attempt helped most exactly where the verifier could say least, which
+is the premise of the gate inverted. Localisation governs whether refinement
+can act; headroom governs whether there is anything left to act on; and a
+controller that reads only the first will decline exactly the work that was
+worth doing. Testing that at a scale this project could not reach is the thing
+it would most like someone to do next.
+
+\clearpage
+% =============================================================== references
+\section*{References}
+\addcontentsline{toc}{section}{References}
+\setstretch{1.0}
+\begin{thebibliography}{99}
+\footnotesize
+\setlength{\itemsep}{3pt}
+\setlength{\parskip}{0pt}
+
+\bibitem{wei2022cot}
+J.~Wei, X.~Wang, D.~Schuurmans, M.~Bosma, B.~Ichter, F.~Xia, E.~Chi, Q.~Le and
+D.~Zhou, ``Chain-of-thought prompting elicits reasoning in large language
+models,'' in \emph{Advances in Neural Information Processing Systems
+(NeurIPS)}, 2022. [Online]. Available: \url{https://arxiv.org/abs/2201.11903}
+
+\bibitem{wang2023selfconsistency}
+X.~Wang, J.~Wei, D.~Schuurmans, Q.~Le, E.~Chi, S.~Narang, A.~Chowdhery and
+D.~Zhou, ``Self-consistency improves chain of thought reasoning in language
+models,'' in \emph{International Conference on Learning Representations
+(ICLR)}, 2023. [Online]. Available: \url{https://arxiv.org/abs/2203.11171}
+
+\bibitem{yao2023react}
+S.~Yao, J.~Zhao, D.~Yu, N.~Du, I.~Shafran, K.~Narasimhan and Y.~Cao, ``ReAct:
+Synergizing reasoning and acting in language models,'' in \emph{International
+Conference on Learning Representations (ICLR)}, 2023. [Online]. Available:
+\url{https://arxiv.org/abs/2210.03629}
+
+\bibitem{brown2024monkeys}
+B.~Brown, J.~Juravsky, R.~Ehrlich, R.~Clark, Q.~V.~Le, C.~R\'{e} and
+A.~Mirhoseini, ``Large language monkeys: Scaling inference compute with
+repeated sampling,'' arXiv:2407.21787, 2024. [Online]. Available:
+\url{https://arxiv.org/abs/2407.21787}
+
+\bibitem{madaan2023selfrefine}
+A.~Madaan \emph{et al.}, ``Self-Refine: Iterative refinement with
+self-feedback,'' in \emph{Advances in Neural Information Processing Systems
+(NeurIPS)}, 2023. [Online]. Available: \url{https://arxiv.org/abs/2303.17651}
+
+\bibitem{shinn2023reflexion}
+N.~Shinn, F.~Cassano, E.~Berman, A.~Gopinath, K.~Narasimhan and S.~Yao,
+``Reflexion: Language agents with verbal reinforcement learning,'' in
+\emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2023.
+[Online]. Available: \url{https://arxiv.org/abs/2303.11366}
+
+\bibitem{chen2024selfdebug}
+X.~Chen, M.~Lin, N.~Sch\"{a}rli and D.~Zhou, ``Teaching large language models to
+self-debug,'' in \emph{International Conference on Learning Representations
+(ICLR)}, 2024. [Online]. Available: \url{https://arxiv.org/abs/2304.05128}
+
+\bibitem{gou2024critic}
+Z.~Gou, Z.~Shao, Y.~Gong, Y.~Shen, Y.~Yang, N.~Duan and W.~Chen, ``CRITIC:
+Large language models can self-correct with tool-interactive critiquing,'' in
+\emph{International Conference on Learning Representations (ICLR)}, 2024.
+[Online]. Available: \url{https://arxiv.org/abs/2305.11738}
+
+\bibitem{olausson2024selfrepair}
+T.~X.~Olausson, J.~P.~Inala, C.~Wang, J.~Gao and A.~Solar-Lezama, ``Is
+self-repair a silver bullet for code generation?'' in \emph{International
+Conference on Learning Representations (ICLR)}, 2024. [Online]. Available:
+\url{https://arxiv.org/abs/2306.09896}
+
+\bibitem{huang2024selfcorrect}
+J.~Huang, X.~Chen, S.~Mishra, H.~S.~Zheng, A.~W.~Yu, X.~Song and D.~Zhou,
+``Large language models cannot self-correct reasoning yet,'' in
+\emph{International Conference on Learning Representations (ICLR)}, 2024.
+[Online]. Available: \url{https://arxiv.org/abs/2310.01798}
+
+\bibitem{kamoi2024critical}
+R.~Kamoi, Y.~Zhang, N.~Zhang, J.~Han and R.~Zhang, ``When can LLMs actually
+correct their own mistakes? A critical survey of self-correction of LLMs,''
+\emph{Transactions of the Association for Computational Linguistics}, vol.~12,
+2024. [Online]. Available: \url{https://arxiv.org/abs/2406.01297}
+
+\bibitem{stechly2023gpt4}
+K.~Stechly, M.~Marquez and S.~Kambhampati, ``GPT-4 doesn't know it's wrong: An
+analysis of iterative prompting for reasoning problems,'' arXiv:2310.12397,
+2023. [Online]. Available: \url{https://arxiv.org/abs/2310.12397}
+
+\bibitem{valmeekam2023plans}
+K.~Valmeekam, M.~Marquez and S.~Kambhampati, ``Can large language models really
+improve by self-critiquing their own plans?'' arXiv:2310.08118, 2023.
+[Online]. Available: \url{https://arxiv.org/abs/2310.08118}
+
+\bibitem{zheng2023judge}
+L.~Zheng \emph{et al.}, ``Judging LLM-as-a-judge with MT-Bench and Chatbot
+Arena,'' in \emph{Advances in Neural Information Processing Systems (NeurIPS)},
+2023. [Online]. Available: \url{https://arxiv.org/abs/2306.05685}
+
+\bibitem{huang2023agentcoder}
+D.~Huang, Q.~Bu, J.~M.~Zhang, M.~Luck and H.~Cui, ``AgentCoder:
+Multi-agent-based code generation with iterative testing and optimisation,''
+arXiv:2312.13010, 2023. [Online]. Available:
+\url{https://arxiv.org/abs/2312.13010}
+
+\bibitem{liu2023evalplus}
+J.~Liu, C.~S.~Xia, Y.~Wang and L.~Zhang, ``Is your code generated by ChatGPT
+really correct? Rigorous evaluation of large language models for code
+generation,'' in \emph{Advances in Neural Information Processing Systems
+(NeurIPS)}, 2023. [Online]. Available: \url{https://arxiv.org/abs/2305.01210}
+
+\bibitem{wu2023autogen}
+Q.~Wu \emph{et al.}, ``AutoGen: Enabling next-gen LLM applications via
+multi-agent conversation,'' arXiv:2308.08155, 2023. [Online]. Available:
+\url{https://arxiv.org/abs/2308.08155}
+
+\bibitem{hong2023metagpt}
+S.~Hong \emph{et al.}, ``MetaGPT: Meta programming for a multi-agent
+collaborative framework,'' arXiv:2308.00352, 2023. [Online]. Available:
+\url{https://arxiv.org/abs/2308.00352}
+
+\bibitem{qian2023chatdev}
+C.~Qian \emph{et al.}, ``ChatDev: Communicative agents for software
+development,'' arXiv:2307.07924, 2023. [Online]. Available:
+\url{https://arxiv.org/abs/2307.07924}
+
+\bibitem{li2023camel}
+G.~Li, H.~A.~A.~K.~Hammoud, H.~Itani, D.~Khizbullin and B.~Ghanem, ``CAMEL:
+Communicative agents for `mind' exploration of large language model society,''
+in \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2023.
+[Online]. Available: \url{https://arxiv.org/abs/2303.17760}
+
+\bibitem{du2024debate}
+Y.~Du, S.~Li, A.~Torralba, J.~B.~Tenenbaum and I.~Mordatch, ``Improving
+factuality and reasoning in language models through multiagent debate,'' in
+\emph{International Conference on Machine Learning (ICML)}, 2024. [Online].
+Available: \url{https://arxiv.org/abs/2305.14325}
+
+\bibitem{chan2024chateval}
+C.-M.~Chan \emph{et al.}, ``ChatEval: Towards better LLM-based evaluators
+through multi-agent debate,'' in \emph{International Conference on Learning
+Representations (ICLR)}, 2024. [Online]. Available:
+\url{https://arxiv.org/abs/2308.07201}
+
+\bibitem{wang2024moa}
+J.~Wang, J.~Wang, B.~Athiwaratkun, C.~Zhang and J.~Zou,
+``Mixture-of-Agents enhances large language model capabilities,''
+arXiv:2406.04692, 2024. [Online]. Available:
+\url{https://arxiv.org/abs/2406.04692}
+
+\bibitem{liu2024dylan}
+Z.~Liu \emph{et al.}, ``A dynamic LLM-powered agent network for task-oriented
+agent collaboration,'' arXiv:2310.02170, 2024. [Online]. Available:
+\url{https://arxiv.org/abs/2310.02170}
+
+\bibitem{zhuge2024gptswarm}
+M.~Zhuge \emph{et al.}, ``GPTSwarm: Language agents as optimizable graphs,'' in
+\emph{International Conference on Machine Learning (ICML)}, 2024. [Online].
+Available: \url{https://arxiv.org/abs/2402.16823}
+
+\bibitem{hu2024adas}
+S.~Hu, C.~Lu and J.~Clune, ``Automated design of agentic systems,''
+arXiv:2408.08435, 2024. [Online]. Available:
+\url{https://arxiv.org/abs/2408.08435}
+
+\bibitem{zhang2025aflow}
+J.~Zhang \emph{et al.}, ``AFlow: Automating agentic workflow generation,'' in
+\emph{International Conference on Learning Representations (ICLR)}, 2025.
+[Online]. Available: \url{https://arxiv.org/abs/2410.10762}
+
+\bibitem{survey2026workflow}
+L.~Yue \emph{et al.}, ``From static templates to dynamic runtime graphs: A
+survey of workflow optimization for LLM agents,'' arXiv:2603.22386, 2026.
+[Online]. Available: \url{https://arxiv.org/abs/2603.22386}
+
+\bibitem{snell2024scaling}
+C.~Snell, J.~Lee, K.~Xu and A.~Kumar, ``Scaling LLM test-time compute optimally
+can be more effective than scaling model parameters,'' arXiv:2408.03314, 2024.
+[Online]. Available: \url{https://arxiv.org/abs/2408.03314}
+
+\bibitem{tran2025compute}
+D.~Tran and D.~Kiela, ``Single-agent LLMs outperform multi-agent systems on
+multi-hop reasoning under equal thinking token budgets,'' arXiv:2604.02460,
+2026. [Online]. Available: \url{https://arxiv.org/abs/2604.02460}
+
+\bibitem{pace2026}
+S.~M.~Sajjadi Mohammadabadi, ``PACE: More agents, more samples, or more
+thinking? Untangling coordination, ensembling, and test-time compute in
+multi-agent LLMs,'' arXiv:2611.17610, 2026. [Online]. Available:
+\url{https://arxiv.org/abs/2611.17610}
+
+\bibitem{corefine2026}
+``CoRefine: Confidence-guided self-refinement for adaptive test-time compute,''
+arXiv:2602.08948, 2026. [Online]. Available:
+\url{https://arxiv.org/abs/2602.08948}
+
+\bibitem{svr2026}
+``SVR: Self-verifying refinement via joint verdict--confidence reinforcement
+learning for adaptive test-time compute,'' arXiv:2607.28457, 2026. [Online].
+Available: \url{https://arxiv.org/abs/2607.28457}
+
+\bibitem{disc2026}
+``Denoising iterative self-correction: Structured verification loops for
+reliable LLM reasoning,'' arXiv:2606.21724, 2026. [Online]. Available:
+\url{https://arxiv.org/abs/2606.21724}
+
+\bibitem{vrrstop2026}
+Y.~Wu, S.~Shen, R.~Yang, H.~Peng and B.~Hu, ``Verify, repair, repeat, or stop?
+Robust stopping for noisy verify--repair loops in LLM agents,''
+arXiv:2607.17641, 2026. [Online]. Available:
+\url{https://arxiv.org/abs/2607.17641}
+
+\bibitem{cemri2025mast}
+M.~Cemri \emph{et al.}, ``Why do multi-agent LLM systems fail?'' in
+\emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2025.
+[Online]. Available: \url{https://arxiv.org/abs/2503.13657}
+
+\bibitem{austin2021mbpp}
+J.~Austin \emph{et al.}, ``Program synthesis with large language models,''
+arXiv:2108.07732, 2021. [Online]. Available:
+\url{https://arxiv.org/abs/2108.07732}
+
+\bibitem{yu2018spider}
+T.~Yu \emph{et al.}, ``Spider: A large-scale human-labeled dataset for complex
+and cross-domain semantic parsing and text-to-SQL,'' in \emph{Proceedings of
+EMNLP}, 2018. [Online]. Available: \url{https://arxiv.org/abs/1809.08887}
+
+\bibitem{cobbe2021gsm8k}
+K.~Cobbe \emph{et al.}, ``Training verifiers to solve math word problems,''
+arXiv:2110.14168, 2021. [Online]. Available:
+\url{https://arxiv.org/abs/2110.14168}
+
+\bibitem{jimenez2024swebench}
+C.~E.~Jimenez, J.~Yang, A.~Wettig, S.~Yao, K.~Pei, O.~Press and K.~Narasimhan,
+``SWE-bench: Can language models resolve real-world GitHub issues?'' in
+\emph{International Conference on Learning Representations (ICLR)}, 2024.
+[Online]. Available: \url{https://arxiv.org/abs/2310.06770}
+
+\bibitem{lightman2024verify}
+H.~Lightman \emph{et al.}, ``Let's verify step by step,'' in
+\emph{International Conference on Learning Representations (ICLR)}, 2024.
+[Online]. Available: \url{https://arxiv.org/abs/2305.20050}
+
+\bibitem{wilson1927}
+E.~B.~Wilson, ``Probable inference, the law of succession, and statistical
+inference,'' \emph{Journal of the American Statistical Association}, vol.~22,
+no.~158, pp.~209--212, 1927.
+
+\bibitem{mcnemar1947}
+Q.~McNemar, ``Note on the sampling error of the difference between correlated
+proportions or percentages,'' \emph{Psychometrika}, vol.~12, no.~2,
+pp.~153--157, 1947.
+
+\bibitem{holm1979}
+S.~Holm, ``A simple sequentially rejective multiple test procedure,''
+\emph{Scandinavian Journal of Statistics}, vol.~6, no.~2, pp.~65--70, 1979.
+
+\end{thebibliography}
+
+\end{document}

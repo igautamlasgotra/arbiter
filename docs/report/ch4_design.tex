@@ -259,7 +259,7 @@ iteration and per task, and the endpoints of the $\tau$ ablation are already
 measured by the main sweep at no extra cost. The default
 $\tau = 0.35$ was fixed before the sweep from the ladder in
 Table~\ref{tab:localisation} alone --- it lies below the SQL rung and above the
-maths rung --- and was not tuned afterwards; Section~6.5 reports the curve
+maths rung --- and was not tuned afterwards; Section~\ref{sec:rq4} reports the curve
 rather than a best point.
 
 \subsection{One Deliberate Asymmetry, Declared}
@@ -453,7 +453,7 @@ appends one record per task-run. Analysis uses Wilson intervals
 \cite{wilson1927} for pass rates, percentile bootstrap intervals for token
 costs, the exact McNemar test \cite{mcnemar1947} for the paired condition
 comparisons, and Holm's correction \cite{holm1979} across the pre-declared set
-of comparisons listed in Section~6.4.
+of comparisons listed in Section~\ref{sec:rq1}.
 
 \section{Interface Design}
 
@@ -465,7 +465,7 @@ critique accepting what execution rejected is marked as a false accept. The
 gate's card prints its arithmetic, $\ell \times r$ against $\tau$, so a viewer
 can check the decision rather than take it on trust. The page streams
 Server-Sent Events, so the first agent card appears in about a second instead
-of after the run. Screenshots appear in Section~6.8.
+of after the run. Screenshots appear in Section~\ref{sec:delivered}.
 
 \chaptersummary
 This chapter set out a function-oriented design in which all six conditions are

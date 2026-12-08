@@ -5,8 +5,12 @@
 # personal documents - never commit (contains phone/email)
 Resume*.pdf
 *.docx
-# ...but the project's own documents in docs/ are deliverables, not personal
+# ...but the project's own documents in docs/ are deliverables, not personal.
+# The second pattern matters: the report and the literature review are written
+# to docs/report/ and docs/report/litreview/, which `docs/*.docx` does not
+# reach, so without it the Word deliverables are silently never committed.
 !docs/*.docx
+!docs/**/*.docx
 
 # python
 __pycache__/
@@ -60,3 +64,5 @@ Thumbs.db
 *.synctex.gz
 docs/report/*.log
 docs/report/build.log
+# the literature review builds in a subfolder and needs the same treatment
+docs/report/litreview/*.log

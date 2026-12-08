@@ -7,6 +7,7 @@ command after more of the sweep completes updates all of them together. The
 live demonstration is at \url{https://arbiter-gules-two.vercel.app}.
 
 \section{The Benchmark as Built}
+\label{sec:bench}
 
 ARBITER-60 holds \factNTasks{} tasks --- twenty each of code, SQL and maths ---
 with seven easy, seven medium and six hard in every family. The file carries a
@@ -25,6 +26,7 @@ solution, which is how the harness defect in Section~\ref{sec:defects} was
 found.
 
 \section{How to Read These Tables}
+\label{sec:howtoread}
 
 Three conventions apply throughout.
 
@@ -45,6 +47,7 @@ seeds, so Table~\ref{tab:comparisons} uses the exact McNemar test
 samples would discard the pairing the design was built to exploit.
 
 \section{Overall Results}
+\label{sec:overall}
 
 Table~\ref{tab:main} reports every condition over \factNRuns{} task-runs at
 \factNSeeds{} seeds, and Figure~\ref{fig:cost} shows the cost of a solved task.
@@ -60,10 +63,38 @@ efficiency argument has to be made.}
 \label{fig:cost}
 \end{figure}
 
-\pending{Interpretation of the overall table, written once the sweep has
-finished all six conditions at three seeds.}
+Three readings of Table~\ref{tab:main} matter, and the third is the one the
+rest of this chapter turns on.
+
+The conditions order by pass rate as D (\factPassD), E (\factPassE), B
+(\factPassB), A+ (\factPassAPlus) and A (\factPassA). They order very
+differently by cost: a solved task costs \factTpsA{} tokens under A,
+\factTpsE{} under E, \factTpsD{} under D and \factTpsAPlus{} under A+.
+Figure~\ref{fig:cost} is the honest view of that trade.
+
+The surprise is A+. Given the same per-task budget condition D spent, and
+allowed to use all of it on independent samples with a vote, it finishes at
+\factPassAPlus{} --- statistically indistinguishable from the one-shot
+baseline's \factPassA{}, for roughly three times the tokens per solved task.
+Repeated sampling bought almost nothing here. Section~\ref{sec:rq1} takes up why, since
+it is the opposite of what the compute-matching literature predicts.
+
+\textbf{Excluded rows.} Condition A+ was interrupted when the single remaining
+API key reached its daily quota, and 58 of its 180 task-runs terminated with
+\code{stop\_reason = error} part-way through. Those rows are infrastructure
+failures, not attempts at the task, and they are excluded from every table,
+figure and test in this chapter; \factNAPlus{} completed A+ runs remain. This
+is not a cosmetic choice. A paired test intersects on task--seed keys, so an
+error row left in the data would have been counted as condition A+ failing a
+task it never finished attempting --- which, when first computed, turned the
+RQ1 comparison from eleven discordant pairs into sixty-four and inverted its
+verdict. The runner already skips error rows when deciding what to resume, and
+the analysis now skips them for the same reason. Condition C, interrupted the
+same way, holds only \factNC{} runs; where that weakens a verdict below, it is
+said so explicitly.
 
 \section{RQ1: Adaptive Orchestration Against a Matched Budget}
+\label{sec:rq1}
 
 This is the comparison the adaptive-orchestration literature does not run.
 Condition A+ received, for each task, exactly the token budget condition D
@@ -72,8 +103,41 @@ consumed, voted, fixed its answer, and only then was scored.
 
 \input{generated/tbl_comparisons}
 
-\pending{Verdict on RQ1 against Table~\ref{tab:comparisons}, including the
-direction of the difference and whether it survives the Holm correction.}
+The verdict on RQ1 is that \textbf{the advantage does survive the control} ---
+and that this is not the result the literature led us to expect.
+
+Against the conventional baseline, condition D beats A on
+\factCmpDvsAFirst{} of \factCmpDvsAPairs{} pairs and loses none
+(\factCmpDvsAP{}, \factCmpDvsAHolm{} after the Holm correction). Against
+the budget-matched baseline it beats A+ on \factCmpDvsAPlusFirst{} of
+\factCmpDvsAPlusPairs{} pairs and again loses none
+(\factCmpDvsAPlusP{}, \factCmpDvsAPlusHolm{} corrected) --- that is
+\factCmpDvsAPlusVerdict. Giving the single agent exactly the tokens D spent,
+per task, did not close the gap.
+
+That contradicts Tran and Kiela \cite{tran2025compute} and PACE
+\cite{pace2026}, and the contradiction should be stated before it is
+explained. Two differences between their setting and this one are candidates.
+Theirs is multi-hop question answering with large reasoning models, where a
+single agent's sampled attempts are diverse and a vote over them is
+informative; ours is short, self-contained tasks with a small model, where
+repeated samples are highly correlated and the vote mostly re-elects the same
+answer. And their budget is spent on reasoning tokens inside one attempt,
+whereas A+ must spend it on whole independent attempts, which is a coarser
+allocation. Neither excuses the difference; both are testable, and the second
+is the cross-model extension in Section~7.2.
+
+The more informative row is the one that is \emph{not} significant. Condition
+B --- plain unconditional refinement --- beats A+ on only
+\factCmpBvsAPlusFirst{} of \factCmpBvsAPlusPairs{} pairs while losing
+\factCmpBvsAPlusSecond{} (\factCmpBvsAPlusP{},
+\factCmpBvsAPlusHolm{} corrected), which is \factCmpBvsAPlusVerdict. So
+refinement on its own does not beat budget-matched sampling in this setting.
+What beats it is \emph{adaptive role selection}: the difference between B and
+D is where the whole of the surviving advantage sits. Read together, those two
+rows say the compute-matching critique lands on exactly the part of the
+literature this project also found weakest --- unconditional refinement --- and
+not on per-task adaptation.
 
 One asymmetry must be declared when reading this row. Majority voting works
 well on maths, where answers normalise to a number and equivalent answers
@@ -84,6 +148,7 @@ might help more on code --- but it is a property of the baseline, not a finding
 about architecture, and it is not hidden.
 
 \section{RQ2: Does Benefit Track Verifier Strength?}
+\label{sec:rq2}
 
 The three families were chosen to differ in exactly one respect: how precisely
 the verifier can say what went wrong. Table~\ref{tab:family} and
@@ -103,8 +168,31 @@ in RQ2.}
 
 \input{generated/tbl_stratum}
 
-\pending{Verdict on RQ2, read across the three families and then across the
-three difficulty strata.}
+The verdict on RQ2 is that \textbf{benefit does not track verifier strength. It
+tracks headroom.}
+
+Read across the families, the gain from the one-shot baseline to the adaptive
+condition runs opposite to the hypothesis. On code, whose verifier is the
+strongest available --- an executed unit test naming the failing check ---
+condition A already solves 95\% and D reaches 100\%, a gain of five points. On
+SQL the gain is seven. On arithmetic, whose verifier can say nothing beyond
+``wrong'', A solves 53\% and D reaches 75\%: a gain of twenty-two points, more
+than the other two families combined.
+
+The stratum table says the same thing in a different coordinate system. The
+easy stratum moves from 92.1\% to 95.2\% and the hard stratum from 85.2\% to
+92.6\%, while the medium stratum --- the only one where the baseline leaves
+substantial room, at 57.1\% --- moves to 79.4\%. Wherever the baseline is near
+a ceiling the conditions cannot be separated, and wherever it is not, they can.
+
+The synopsis for this project predicted the opposite, on the reasoning that a
+more informative verifier should make refinement more effective. That
+prediction was tested and is not supported. The correct statement appears to
+be that verifier localisation governs whether refinement \emph{can} act
+precisely, while headroom governs whether there is anything left for it to act
+on --- and on this benchmark the second factor dominated the first. The
+consequence for Section~\ref{sec:rq4} is direct, because the signal gate reads
+localisation and is blind to headroom.
 
 The stratum table earns its place whatever it shows. If the easy stratum is at
 a ceiling under every condition, that is not a failure of the experiment: it
@@ -114,14 +202,29 @@ solves, and any difference between them has to appear --- if it appears at all
 exactly that.
 
 \section{RQ3: How Often the Critic Is Wrong}
+\label{sec:rq3}
 
 Condition C is the only condition with a language-model critic, so it is the
 only one that can produce a false accept: a critique that approves a solution
 execution rejects. Every such event is flagged in the trace at the moment it
 occurs, and the interface labels it on screen.
 
-\pending{The false-accept count and rate by family, and what it implies for
-using a model as a reviewer where no executable verifier exists.}
+\textbf{RQ3 cannot be answered from this sweep.} Condition C completed
+\factNC{} of its 180 task-runs before the daily quota ran out, all \factNC{}
+were solved, and the recorded false-accept count over them is zero. A rate
+estimated from thirteen successful runs is not a rate; the honest report is
+that the measurement was not obtained, not that the critic was found to be
+reliable.
+
+The absence is not costly to the rest of the chapter, because nothing depends
+on it. Condition C exists to measure a risk the design had already refused to
+take: the critic's verdict is advisory everywhere in this system, the signal
+gate assigns a non-objective verdict zero localisation by construction, and no
+run can terminate on a model's opinion. Huang \emph{et al.}
+\cite{huang2024selfcorrect} is encoded as a constraint rather than treated as
+a hypothesis, so a high false-accept rate would have confirmed the constraint
+and a low one would not have relaxed it. Completing condition C is the second
+thing to run with more quota, after A+.
 
 Whatever the rate, the design consequence was adopted before it was measured:
 a critic's verdict is never authoritative anywhere in this system, and the
@@ -130,6 +233,7 @@ signal gate assigns it zero localisation by construction. That is Huang
 rather than treated as a hypothesis.
 
 \section{RQ4: Signal-Gated Refinement}
+\label{sec:rq4}
 
 Condition E differs from condition B in exactly one respect --- what happens
 after a failure --- so the pair is a controlled comparison of the policy
@@ -150,7 +254,7 @@ re-sampling without being told to.}
 The threshold ablation costs almost nothing, because its endpoints are already
 in the main sweep: at $\tau = 0$ the gate never declines and condition E
 \emph{is} condition B, and above $\tau = 1$ it never accepts and E \emph{is}
-condition A+. Figure~\ref{fig:tau} plots the interior points against those two
+condition A+. Figure~\ref{fig:tau} plots the operating point against those two
 endpoints.
 
 \begin{figure}[htbp]
@@ -161,10 +265,55 @@ they are the two published baselines the policy interpolates between.}
 \label{fig:tau}
 \end{figure}
 
-\pending{Verdict on RQ4: whether gating beat both of its own endpoints, one of
-them, or neither, and at what cost.}
+The verdict on RQ4 is that \textbf{gating beat one of its two endpoints and
+not the other}, and that what it bought against the one it beat was mostly
+cost.
+
+Against A+, its $\tau > 1$ endpoint, condition E wins \factCmpEvsAPlusFirst{}
+of \factCmpEvsAPlusPairs{} pairs and loses \factCmpEvsAPlusSecond{}
+(\factCmpEvsAPlusP{}, \factCmpEvsAPlusHolm{} corrected):
+\factCmpEvsAPlusVerdict. Against B, its $\tau = 0$ endpoint, it wins
+\factCmpEvsBFirst{} and loses \factCmpEvsBSecond{} of
+\factCmpEvsBPairs{} (\factCmpEvsBP{}) --- \factCmpEvsBVerdict. Against D it
+is behind, \factCmpEvsDFirst{} wins to \factCmpEvsDSecond{} losses
+(\factCmpEvsDP{}, \factCmpEvsDHolm{} corrected), which is
+\factCmpEvsDVerdict{} but is clearly not an advantage.
+
+So the policy is better than never refining and indistinguishable from always
+refining, while spending \factTpsE{} tokens per solved task against B's
+\factTpsB{} and D's \factTpsD{}. Its defensible claim is efficiency against the
+sampling endpoint, not accuracy against the refinement one.
+
+What did work exactly as designed is the mechanism, and Table~\ref{tab:gate} is
+the evidence. The gate refined on \factGateRefineCode{} of code decisions,
+\factGateRefineSql{} of SQL decisions and \factGateRefineMath{} of arithmetic
+decisions, with mean informativeness \factGateMeanICode{},
+\factGateMeanISql{} and \factGateMeanIMath{}. Nothing in the implementation
+keys on the family name: each validator declares the localisation of its own
+output and the gate multiplies it by trajectory movement. The localisation
+ladder that Chapter~2 derived from reading papers appears here as measured
+behaviour. The interpolation property holds too --- on arithmetic the gate
+re-samples on every decision, which should reduce E to A+ on that family, and
+their arithmetic pass rates sit within a few points of one another.
+
+The limit of the policy is visible in the same place. The gate declines to
+refine where the verifier cannot localise, and that family is arithmetic ---
+which Section~\ref{sec:rq2} has just shown to be where refinement gained the most.
+Condition D reaches 75\% on arithmetic where A reaches 53\%; condition E,
+having re-sampled instead, reaches 63\%. Refinement on feedback that says only
+``wrong'' was not wasted here, and a gate that reads only localisation
+declines some of the work that was worth doing. Section~7.2 proposes adding
+headroom as a second factor for exactly this reason.
+
+One qualification is owed on the ablation. The threshold sweep did not run:
+Figure~\ref{fig:tau} carries the two endpoints the main sweep measures and
+the operating point, but neither of the two interior
+points the protocol specifies ($\tau = 0.20$ and $\tau = 0.70$), so the shape
+of the curve between the endpoints is unmeasured and the claim that
+$\tau = 0.35$ is a good operating point remains untested.
 
 \section{Failure Analysis}
+\label{sec:failures}
 
 Table~\ref{tab:failures} classifies the runs that did not succeed against the
 MAST taxonomy \cite{cemri2025mast}. The labels are assigned by rules over the
@@ -181,6 +330,7 @@ other, only to the orchestrator, so those modes are structurally impossible in
 this architecture rather than avoided by it.
 
 \section{The Delivered System}
+\label{sec:delivered}
 
 Figure~\ref{fig:uirun} shows a run in progress. The design requirement was that
 the \emph{kind} of each piece of evidence be legible, not merely that
@@ -210,6 +360,7 @@ support.
 \end{figure}
 
 \section{Threats to Validity}
+\label{sec:threats6}
 
 \textbf{Scale.} Sixty tasks at three seeds is small. The intervals in every
 table are correspondingly wide, and that is the honest limit of what this study

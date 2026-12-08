@@ -1,7 +1,11 @@
 \chapter{Literature Review}
 
-This chapter reviews the work ARBITER builds on, in the order the argument
-runs: refinement works, refinement without external feedback does not,
+This chapter reviews the work ARBITER builds on. A fuller treatment --- the
+search strategy, the screening of one hundred and three records down to
+forty-one, the extraction schedule and the full appraisal matrix --- is
+submitted alongside this report as a standalone literature review; this chapter
+states the argument and the two gaps it produces. The order is the order the
+argument runs: refinement works, refinement without external feedback does not,
 execution supplies that feedback, holding compute equal changes the verdict,
 and adaptivity is proposed but not compute-tested. Section~\ref{sec:gap} states
 the gap that follows.
@@ -71,6 +75,7 @@ and never invented at runtime, because a runtime-invented role is unbounded and
 cannot be evaluated.
 
 \section{Compute-Matched Comparison}
+\label{sec:compute}
 
 Tran and Kiela~\cite{tran2025compute} asked what happens when the comparison
 between single-agent and multi-agent systems holds the number of reasoning
@@ -79,6 +84,13 @@ disappears: a single agent given the same budget, spent on repeated sampling
 with a vote, matches or exceeds multi-agent systems on reasoning tasks. Their
 conclusion is that reported multi-agent gains are better explained by
 unaccounted computation than by architecture.
+
+PACE~\cite{pace2026} turned that correction into an evaluation protocol,
+arguing that a comparison against a single greedy pass conflates coordination,
+extra samples and extra test-time compute, and that a gain counts only against
+a baseline declaring at least as many resources. Re-analysing nine studies
+under that rule, it reports multi-agent systems averaging slightly below their
+matched baselines.
 
 This is the methodological pivot of the present project. A multi-agent system
 that makes five model calls where a baseline makes one will, unsurprisingly, do
@@ -99,6 +111,41 @@ generally run. This is not a criticism of the idea; adaptivity may well pay.
 It is an observation that the claim is, at present, largely untested in the
 form it is made.
 
+\section{Refinement Controllers and Stopping Rules}
+\label{sec:controllers}
+
+The works above decide how much to refine from a fixed schedule. A cluster of
+2026 papers does not, and because they ask the same question this project asks,
+they bound what can honestly be claimed here. They were found by forward
+citation search from Huang \emph{et al.} after the project's design was fixed,
+and the design survived them only in a narrowed form.
+
+CoRefine~\cite{corefine2026} trains a controller that reads the generator's
+token-level confidence and chooses to halt, re-check or change approach.
+SVR~\cite{svr2026} learns a joint verdict-and-confidence representation and
+stops on confidence, deliberately excluding external verifier signals.
+DISC~\cite{disc2026} gates successive refinement passes on a binary same-model
+judge, and reports that its gains vanish when that judge is too weak to engage
+the gate --- which is the self-correction limit of Section~2.2 reappearing as
+an empirical result.
+
+VRR-Stop~\cite{vrrstop2026} is the closest prior work to this project and is
+credited as such. It models a noisy verify--repair loop with four parameters
+separating the verifier's false acceptances and false rejections from the
+repairer's behaviour, derives a stopping rule, and adds an estimation-free
+fallback for the case where the verifier carries almost no discriminating
+information.
+
+Three properties of this cluster define the space this project occupies. The
+gating quantity is internal in three cases out of four --- the model's own
+confidence or its own judge --- which is exactly the quantity Section~2.2
+identifies as unreliable. Where it is external, as in VRR-Stop, it is the
+verifier's \emph{reliability} that is modelled and never its
+\emph{localisation}: how often the verifier is wrong, not how specifically it
+says what is wrong. And in every case the alternative to refining is halting,
+never spending the same budget on an independent sample, which
+Section~\ref{sec:compute} identifies as the strongest available competitor.
+
 \section{Failure Taxonomies}
 
 Cemri \emph{et al.}~\cite{cemri2025mast} asked why multi-agent systems fail and
@@ -107,7 +154,7 @@ this implementation directly. \emph{Step repetition} --- the loop regenerating
 work it has already produced --- is the most common single failure mode in
 their analysis, and ARBITER detects it by hashing every attempt. \emph{Incorrect
 verification} covers a reviewer accepting a wrong solution, which is precisely
-the false-accept rate RQ3 measures. Section~6.6 classifies this project's own
+the false-accept rate RQ3 measures. Section~\ref{sec:failures} classifies this project's own
 failures against the taxonomy.
 
 \section{Benchmarks and Verifier Strength}
@@ -157,6 +204,11 @@ Adaptive orchestration~\cite{survey2026workflow}
 Huang \emph{et al.}~\cite{huang2024selfcorrect}
                                           & Limits of self-correction & n/a & n/a\\
 Tran and Kiela~\cite{tran2025compute}     & Compute-matched comparison & \textbf{Yes} & No\\
+PACE~\cite{pace2026}                      & Parity-aware evaluation protocol & \textbf{Yes} & No\\
+CoRefine~\cite{corefine2026}              & Confidence-gated refinement & No & Self-confidence\\
+SVR~\cite{svr2026}                        & Learned verdict--confidence stop & No & Self-confidence\\
+DISC~\cite{disc2026}                      & Judge-gated refinement passes & No & Same-model judge\\
+VRR-Stop~\cite{vrrstop2026}               & Stopping under verifier noise & No & Verifier error rate\\
 \midrule
 \textbf{This project} & Signal-gated refinement, measured at matched budget
                                           & \textbf{Yes} & \textbf{Yes}\\
@@ -170,14 +222,20 @@ Two gaps follow from the table.
 efficiency grounds and is not generally compared against a single agent at
 equal spend. Objective~3 supplies that comparison.
 
-\textbf{Gap 2 --- nobody gates on the signal.} Every refinement system in the
-table decides how much to refine from a fixed schedule or a planner's prior
-guess about difficulty. None of them reads what the verifier actually said and
-asks whether another revision is worth the call. Yet that is precisely what the
-combination of Huang \emph{et al.} and Tran and Kiela implies: refinement helps
-when there is real external feedback, and independent sampling is the better
-use of the budget when there is not. Objective~4 and the mechanism in
-Section~\ref{sec:gate} address this gap.
+\textbf{Gap 2 --- nothing gates on how specific the verifier was.} This gap
+has to be stated more carefully than it was when the project began, because
+the 2026 controllers of Section~\ref{sec:controllers} do gate refinement
+effort. What none of them reads is the \emph{localisation} of the external
+signal. Three of the four gate on the model's assessment of itself, which
+Section~2.2 identifies as the unreliable case and which DISC's own ablation
+confirms. The fourth, VRR-Stop, reads the verifier but models how often it is
+wrong rather than how precisely it says what is wrong --- a distinction that
+matters because a unit test and a final-answer match can be equally reliable
+and completely different in what they let a repair step do. And all four treat
+the alternative to refining as stopping, where Tran and Kiela imply it should
+be an independent sample. Objective~4 and the mechanism in
+Section~\ref{sec:gate} address the gap in that narrowed form; the full
+appraisal is in the companion literature review submitted with this report.
 
 \chaptersummary
 The literature establishes that refinement helps when an external verifier

@@ -180,6 +180,12 @@ def outcomes_by_condition(
     for r in runs:
         if _is_mock(r):
             continue
+        # An infrastructure error is missing data, never a failed attempt.
+        # Left in, it enters the paired tests as a loss for its condition,
+        # which is the most damaging possible way to mishandle it: the pair
+        # exists, so the test counts it, and a quota outage reads as evidence.
+        if r.get("stop_reason") == "error":
+            continue
         table[r.get("condition", "?")][(r["task_id"], r.get("seed", 0))] = bool(
             r.get("passed")
         )

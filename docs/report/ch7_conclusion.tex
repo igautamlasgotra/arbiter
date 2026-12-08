@@ -15,7 +15,7 @@ changes what the comparison says, and the discipline required to hold it equal
 turned out to be most of the engineering: metering every call in one place,
 matching the single-agent baseline per task rather than on average, and
 refusing to let that baseline consult the validator before fixing its answer.
-Section~6.4 reports what that comparison found.
+Section~\ref{sec:rq1} reports what that comparison found.
 
 The contribution we claim is narrow and we would rather state it narrowly than
 overstate it. Signal-gated refinement is a small policy, not an architecture:
@@ -27,6 +27,36 @@ already in the literature rather than competing with them, and the endpoints of
 its ablation came free with the main sweep. Whether it pays is an empirical
 question that Chapter~6 answers from measurement, in whichever direction the
 data fell.
+
+It fell half our way, and the report says which half. The gate's decisions are
+exactly what its design predicts --- it refined on every code decision, roughly
+a quarter of SQL decisions and none of the arithmetic ones, reproducing from
+the validators' own declarations the localisation ladder that Chapter~2 derived
+by reading papers --- and on arithmetic it collapses onto condition A+ as its
+theory says it must. Against that sampling endpoint it wins significantly.
+Against unconditional refinement it is indistinguishable, and against adaptive
+role selection it is behind. Its honest claim is therefore efficiency, not
+accuracy: the same work for fewer tokens than refining unconditionally, and
+better than not refining at all.
+
+The reason it does not go further is the result we did not anticipate.
+Refinement helped most on arithmetic, the family whose verifier can only say
+``wrong'', which is precisely where the gate declines to refine. Benefit tracks
+headroom, and the gate reads localisation. A mechanism can be correct in every
+detail and still be pointed at the wrong quantity, and we would rather have
+found that by measuring it than have avoided finding it by not running the
+control.
+
+The other thing worth recording is how nearly we reported the opposite of all
+this. Fifty-eight condition A+ runs died when the API key hit its daily quota,
+and those rows sat in the trace with \code{stop\_reason = error}. The paired
+tests intersect on task--seed keys, so until they were excluded a quota outage
+was being counted as the baseline failing tasks it never attempted --- which
+made the controlled comparison look five times more decisive than it is, in
+our favour. The defect was invisible in the pass-rate table, which already
+skipped those rows, and obvious only when the pair count disagreed with the
+run count. Two numbers that should have been equal were not, and that is the
+only reason it was caught.
 
 Three things we would tell the next student taking this on. First, a benchmark
 is a measuring instrument and must be verified against itself; ours contained a
@@ -45,10 +75,20 @@ the three would have been caught by reading the source.
 \textbf{Cross-model validation.} Everything reported here uses one model
 family. The provider layer was built as an abstraction precisely so a second
 model could be substituted, and the most informative extension is to run the
-critic on a different model from the generator: the false-accept rate in RQ3
-may be partly a model agreeing with itself, which a cross-model reviewer would
-separate. This was listed in the synopsis and deferred for quota reasons; it
-is the first thing we would do next.
+critic on a different model from the generator: the false-accept rate RQ3
+asks for may be partly a model agreeing with itself, which a cross-model
+reviewer would separate. That rate was not obtained --- condition C completed
+only thirteen of its runs before the quota ran out --- so completing C is the
+immediate prerequisite, and running its critic on a second model is the
+extension. Both were listed in the synopsis and deferred for quota reasons.
+
+\textbf{A gate that reads headroom.} The clearest direction this project's own
+data points to. Informativeness as implemented is localisation times movement,
+and Section~\ref{sec:rq2} shows that a third factor --- how much room the baseline leaves
+on a task --- predicted benefit better than either. An estimate of headroom is
+available cheaply at runtime from the first attempt's score and the family's
+observed base rate, and adding it would make the gate decline refinement only
+where there is both nothing to act on and nothing to win.
 
 \textbf{A learned gate.} The informativeness measure is deliberately
 hand-specified and its threshold was fixed before the sweep, so that the

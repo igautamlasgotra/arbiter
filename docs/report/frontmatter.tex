@@ -177,8 +177,19 @@ answer matching. Alongside the published baselines the project contributes
 signal-gated refinement, a policy that measures at runtime whether the
 verifier's feedback is localised and still producing change, and refines only
 while it is. Every reported metric is recomputable from logged execution traces.
-The report covers the requirements, design, implementation, testing, results and
-future scope.
+Three findings are reported. Adaptive orchestration beats both baselines,
+including the budget-matched one, which is the opposite of what the
+compute-matching literature predicts; unconditional refinement, measured in
+the same way, does not, so the surviving advantage lies in per-task adaptation
+rather than in refinement itself. Benefit tracks
+how much headroom a family leaves rather than how strongly its verifier can
+localise a fault, which is the opposite of what this project's synopsis
+predicted. And signal-gated refinement, while behaving exactly as specified ---
+it reproduces the localisation ladder from the validators' own declarations
+without being told it --- did not improve accuracy over either baseline it
+interpolates between, because refinement turned out to help most on the family
+whose verifier could say least. The report covers the requirements, design,
+implementation, testing, results and future scope.
 
 \vspace{10pt}
 \noindent\textbf{Keywords:} adaptive orchestration, budget-matched evaluation,

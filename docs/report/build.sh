@@ -44,7 +44,9 @@ if [ "$ERRORS" -gt 0 ]; then
   grep -E "^! " -A3 build.log | head -30
 fi
 
-PENDING=$(grep -c "pending{" ch*.tex 2>/dev/null | awk -F: "{s+=$2} END {print s+0}")
+# Single quotes: in double quotes bash expands $2 before awk sees it, which
+# made this count nothing and abort under `set -u`.
+PENDING=$(grep -c 'pending{' ch*.tex 2>/dev/null | awk -F: '{s+=$2} END {print s+0}')
 PENDING=${PENDING:-0}
 if [ "$PENDING" -gt 0 ]; then
   echo
