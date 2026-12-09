@@ -34,7 +34,7 @@ from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Inches, Pt, RGBColor
+from docx.shared import Inches, Mm, Pt, RGBColor
 
 ROOT = Path(__file__).resolve().parent.parent
 REPORT = ROOT / "docs/report"
@@ -749,6 +749,10 @@ class Converter:
         p.paragraph_format.keep_with_next = True
         if level == 0:  # chapter
             p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            # \chapter opens a page in the PDF, so it does here too. Word
+            # skips the break when the heading already sits at the top of a
+            # page, which is why this never leaves a blank page behind.
+            p.paragraph_format.page_break_before = True
             r = p.add_run(("CHAPTER %d:  " % self.chap if numbered else "")
                           + text.upper())
             r.bold = True
@@ -1066,11 +1070,15 @@ class Converter:
                         elif text[j] == "}":
                             depth -= 1
                         j += 1
-                self.doc.add_page_break()
                 # Front matter sits at the top level of the contents, beside
                 # the chapters, exactly as \frontheading places it in the PDF.
                 p = self.heading(title, 1, style="Heading 1")
                 p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                # The heading starts the page itself. An empty paragraph
+                # holding a break does the same thing until the previous
+                # section happens to end on a page boundary, and then it
+                # leaves a blank page between the two.
+                p.paragraph_format.page_break_before = True
                 pos = j
                 continue
 
@@ -1164,6 +1172,11 @@ def base_document(title_lines, subtitle_lines, kicker, logo: Path | None):
     pf.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
 
     for s in doc.sections:
+        # A4, as the PDF is. python-docx defaults to US Letter, which is
+        # 0.69 in shorter, so every page held slightly less than the PDF's
+        # and the cover spilled a line onto a second page.
+        s.page_width = Mm(210)
+        s.page_height = Mm(297)
         s.left_margin = Inches(0.98)
         s.right_margin = Inches(0.49)
         s.top_margin = Inches(0.98)
@@ -1201,6 +1214,10 @@ def base_document(title_lines, subtitle_lines, kicker, logo: Path | None):
         p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p.paragraph_format.space_after = Pt(after)
         p.paragraph_format.first_line_indent = Inches(0)
+        # A title page is set solid, not at the body's 1.5. At 1.5 the block
+        # is a line too tall for one page and the university's name falls
+        # onto a second, which is not a cover page any more.
+        p.paragraph_format.line_spacing = 1.0
         r = p.add_run(text)
         r.bold = bold
         r.italic = italic
@@ -1238,7 +1255,6 @@ def base_document(title_lines, subtitle_lines, kicker, logo: Path | None):
     centred("(School of Computer Science & Engineering)", 12, bold=True, after=2)
     centred("JAMMU & KASHMIR \u2013 182320", 11, bold=True, after=2)
     centred("Session: 2026\u201327 (Odd)", 11, bold=True, after=2)
-    doc.add_page_break()
     return doc
 
 
