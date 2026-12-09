@@ -66,3 +66,6 @@ docs/report/*.log
 docs/report/build.log
 # the literature review builds in a subfolder and needs the same treatment
 docs/report/litreview/*.log
+
+# Word's lock file for a document someone has open
+~$*

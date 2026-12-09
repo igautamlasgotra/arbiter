@@ -22,12 +22,14 @@ own preamble so the Word file shows the same diagram the PDF shows.
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import fitz  # PyMuPDF
 from docx import Document
+from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
@@ -37,12 +39,17 @@ from docx.shared import Inches, Pt, RGBColor
 ROOT = Path(__file__).resolve().parent.parent
 REPORT = ROOT / "docs/report"
 LITREV = REPORT / "litreview"
+WORD = ROOT / "docs/word"
 CACHE = ROOT / ".cache/tex2docx"
 MIKTEX = Path(
     "C:/Users/Gautam Lasgotra/AppData/Local/Programs/MiKTeX/miktex/bin/x64"
 )
 
 ACCENT = RGBColor(0x9C, 0x3D, 0x1F)
+
+# Stands in for a break the source asked for explicitly, from the point the
+# LaTeX is parsed to the point the Word run is written.
+BREAK = ""
 
 
 # --------------------------------------------------------------- preprocess
@@ -157,6 +164,13 @@ def inline(s: str, cites: dict, labels: dict) -> list[tuple[str, set]]:
     s = re.sub(r"\\label\{[^}]*\}", "", s)
     s = re.sub(r"\\index\{[^}]*\}", "", s)
 
+    # Groups are unwrapped before any command is removed. The other order
+    # loses the text: strip \large\bfseries out of {\large\bfseries Title}
+    # first and the group no longer looks like a font switch, so its braces
+    # survive into Word.
+    s = unwrap_braced(s, TRANSPARENT)
+    s = unwrap_braced(s, FONT_GROUP)
+
     def cite_rep(m):
         keys = [k.strip() for k in m.group(1).split(",")]
         nums = [str(cites.get(k, "?")) for k in keys]
@@ -179,10 +193,16 @@ def inline(s: str, cites: dict, labels: dict) -> list[tuple[str, set]]:
                r"phantomsection|setcounter|vspace|hspace|rule|fcolorbox|"
                r"includepdf|arraystretch)\*?"
                r"(?:\{[^{}]*\})*(?:\[[^\]]*\])?", "", s)
+    # Every font switch is removed in this one left-to-right pass, together
+    # with the whitespace each swallows. Removing them in two passes glued a
+    # survivor to the next word: \large\bfseries Plagiarism lost the space to
+    # \bfseries and left \largePlagiarism, which no later pattern matched.
     s = re.sub(r"\\(?:clearpage|newpage|pagebreak|tableofcontents|"
-               r"listoffigures|listoftables|itshape|bfseries|normalfont|"
+               r"listoffigures|listoftables|normalfont|"
                r"filcenter|bigskip|medskip|smallskip|vfill|hfill|appendix|"
-               r"frontmatter|mainmatter|backmatter|printindex)\b", "", s)
+               r"frontmatter|mainmatter|backmatter|printindex|"
+               + "|".join(FONT_SWITCHES) +
+               r")(?![a-zA-Z])[ \t]*", "", s)
     s = s.replace("{,}", ",")
     s = re.sub(r"\\(max|min|log|exp|arg)(?![a-zA-Z])", r"\1", s)
     s = s.replace("\\S", "\u00a7").replace("\\dag", "\u2020")
@@ -190,10 +210,13 @@ def inline(s: str, cites: dict, labels: dict) -> list[tuple[str, set]]:
     s = re.sub(r"\\text(?:sf|rm|md|up|normal)\{([^}]*)\}", r"\1", s)
     s = re.sub(r"\\text\{([^}]*)\}", r"\1", s)
     s = strip_commands(s, ("fontsize", "renewcommand", "includegraphics",
-                           "captionsetup", "colorbox", "fcolorbox"))
+                           "captionsetup", "colorbox", "fcolorbox",
+                           "setlength", "addtolength"))
+    # The trailing spaces go with the command: LaTeX swallows whitespace
+    # after a control word, so \allowbreak report/ is one word, not two.
     s = re.sub(r"\\(?:selectfont|addlinespace|begingroup|endgroup|"
                r"linebreak|nobreak|allowbreak|protect|relax|"
-               r"leavevmode|strut|sloppy|raggedbottom)\b", "", s)
+               r"leavevmode|strut|sloppy|raggedbottom)\b[ \t]*", "", s)
     for name, glyph in SYMBOLS.items():
         # a lambda, not a replacement string: one of the glyphs is a backslash
         # and re.sub would read it as the start of an escape.
@@ -217,6 +240,12 @@ def inline(s: str, cites: dict, labels: dict) -> list[tuple[str, set]]:
     s = s.replace("``", "\u201c").replace("''", "\u201d")
     s = s.replace("---", "\u2014").replace("--", "\u2013")
     s = s.replace("~", " ")
+    # An explicit break, in a cell or a paragraph. split_rows has already
+    # taken the row separators, so any \\ left here is a line break, and the
+    # optional [10pt] after it is spacing Word gets from the style instead.
+    # A sentinel, not a newline: the .tex files wrap their source lines, and
+    # treating those newlines as breaks would break every paragraph apart.
+    s = re.sub(r"\\newline\b|\\\\\s*(?:\[[^\]]*\])?", BREAK, s)
 
     # emphasis -> runs
     out: list[tuple[str, set]] = []
@@ -251,16 +280,37 @@ def clean_text(s: str, cites: dict, labels: dict) -> str:
 
 
 # ------------------------------------------------------------------- writer
+def unwrap_source_lines(pieces):
+    """Collapse the whitespace a wrapped .tex source line leaves in a run.
+
+    flush() already does this for body paragraphs. List items and table
+    cells reach Word without passing through it, and a newline inside a run
+    shows in Word as the raw spaces around it rather than as one space.
+    """
+    out = []
+    for text, styles in pieces:
+        text = re.sub(r"[ \t]*\n[ \t]*", " ", text)
+        if text:
+            out.append((text, styles))
+    return out
+
+
 def add_runs(par, pieces):
     for text, styles in pieces:
-        r = par.add_run(text)
-        r.bold = "b" in styles
-        r.italic = "i" in styles
-        if "tt" in styles:
-            r.font.name = "Consolas"
-            r.font.size = Pt(10)
-        if "sc" in styles:
-            r.font.all_caps = True
+        # The sentinel marks a break the source asked for with \newline or
+        # \\. Word needs it as an element; a character inside a run shows as
+        # nothing at all.
+        for n, line in enumerate(text.split(BREAK)):
+            r = par.add_run(line)
+            if n:
+                r._r.insert(0, OxmlElement("w:br"))
+            r.bold = "b" in styles
+            r.italic = "i" in styles
+            if "tt" in styles:
+                r.font.name = "Consolas"
+                r.font.size = Pt(10)
+            if "sc" in styles:
+                r.font.all_caps = True
 
 
 def body_par(doc, pieces, style=None, justify=True, indent=True):
@@ -275,10 +325,156 @@ def body_par(doc, pieces, style=None, justify=True, indent=True):
     return p
 
 
+FONT_SWITCHES = ("large", "Large", "LARGE", "huge", "Huge", "small",
+                 "footnotesize", "scriptsize", "normalsize", "bfseries",
+                 "itshape", "slshape", "upshape", "normalfont", "scshape",
+                 "ttfamily", "sffamily", "rmfamily", "centering",
+                 "raggedright", "raggedleft")
+
+# \fbox{...} and friends: a wrapper whose argument is content, sometimes whole
+# environments, so the command goes and the argument stays.
+TRANSPARENT = re.compile(r"\\(?:fbox|mbox|centerline|textnormal|makebox)\s*\{")
+
+# {\large\bfseries A title} -- a bare font-switch group. The switch itself is
+# dropped further down; without this its braces would print in Word.
+FONT_GROUP = re.compile(r"\{(?=\s*\\(?:" + "|".join(FONT_SWITCHES) + r")\b)")
+
+
+def unwrap_braced(s: str, opener: re.Pattern) -> str:
+    """Replace each group the pattern opens with that group's contents.
+
+    Brace matching, not a regex: both shapes nest, and \\fbox's argument in
+    this report contains a minipage containing another minipage.
+    """
+    out, i = [], 0
+    while True:
+        m = opener.search(s, i)
+        if not m:
+            out.append(s[i:])
+            return "".join(out)
+        out.append(s[i:m.start()])
+        depth, j = 1, m.end()
+        while j < len(s) and depth:
+            if s[j] == "{":
+                depth += 1
+            elif s[j] == "}":
+                depth -= 1
+            j += 1
+        out.append(s[m.end():j - 1] if depth == 0 else s[m.end():j])
+        i = j
+
+
+def unwrap_multicolumn(cell: str) -> str:
+    """Reduce \\multicolumn{n}{spec}{text} to its text.
+
+    Word tables here are a plain grid, so a spanned cell becomes an ordinary
+    one. Brace matching is needed because the text argument is itself usually
+    a group, as in {\\textbf{Notation used in this report}}.
+    """
+    out, i = [], 0
+    while True:
+        m = re.compile(r"\\multicolumn\s*").search(cell, i)
+        if not m:
+            out.append(cell[i:])
+            return "".join(out)
+        out.append(cell[i:m.start()])
+        j = m.end()
+        text = ""
+        for argument in range(3):
+            if j >= len(cell) or cell[j] != "{":
+                break
+            depth, start = 1, j + 1
+            j += 1
+            while j < len(cell) and depth:
+                if cell[j] == "{":
+                    depth += 1
+                elif cell[j] == "}":
+                    depth -= 1
+                j += 1
+            if argument == 2:
+                text = cell[start:j - 1]
+        out.append(text)
+        i = j
+
+
 def shade(cell, hexcolour):
     el = OxmlElement("w:shd")
     el.set(qn("w:fill"), hexcolour)
     cell._tc.get_or_add_tcPr().append(el)
+
+
+# -------------------------------------------------------------- word fields
+def field(par, instruction: str, placeholder: str = "") -> None:
+    """Write a Word field into a paragraph: the code, not a computed value.
+
+    A table of contents cannot be written out as text, because no page number
+    is known until Word lays the document out. So the paragraph stores the
+    instruction and Word builds the list, which is also why every heading has
+    to carry a real Heading style instead of a bold run that merely looks
+    like one. The placeholder sits in the field's result, so it shows until
+    the field is updated and then disappears with it.
+    """
+    begin = OxmlElement("w:fldChar")
+    begin.set(qn("w:fldCharType"), "begin")
+    instr = OxmlElement("w:instrText")
+    instr.set(qn("xml:space"), "preserve")
+    instr.text = instruction
+    sep = OxmlElement("w:fldChar")
+    sep.set(qn("w:fldCharType"), "separate")
+    opener = par.add_run()
+    opener._r.append(begin)
+    opener._r.append(instr)
+    opener._r.append(sep)
+    if placeholder:
+        hint = par.add_run(placeholder)
+        hint.italic = True
+        hint.font.size = Pt(10)
+        hint.font.color.rgb = RGBColor(0x60, 0x60, 0x60)
+    closer = OxmlElement("w:fldChar")
+    closer.set(qn("w:fldCharType"), "end")
+    par.add_run()._r.append(closer)
+
+
+def ask_word_to_update_fields(doc) -> None:
+    """Make Word offer to rebuild the fields the moment the file is opened."""
+    el = OxmlElement("w:updateFields")
+    el.set(qn("w:val"), "true")
+    doc.settings.element.append(el)
+
+
+def number_the_pages(section) -> None:
+    par = section.footer.paragraphs[0]
+    par.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    par.paragraph_format.space_before = Pt(0)
+    par.paragraph_format.space_after = Pt(0)
+    field(par, "PAGE")
+    for r in par.runs:
+        r.font.name = "Times New Roman"
+        r.font.size = Pt(11)
+
+
+def collapse_blank_paragraphs(doc) -> None:
+    """Drop the stray empty paragraphs a discarded \\vspace leaves behind.
+
+    A paragraph holding a page break, a picture or a field is never blank,
+    whatever its text looks like, so all three are checked before anything is
+    removed; only a second consecutive genuinely empty paragraph goes.
+    """
+    body = doc.element.body
+    previous_was_blank = False
+    for child in list(body.iterchildren()):
+        if not child.tag.endswith("}p"):
+            previous_was_blank = False
+            continue
+        text = "".join(t.text or "" for t in child.iter(qn("w:t")))
+        structural = (child.findall(".//" + qn("w:br"))
+                      or child.findall(".//" + qn("w:drawing"))
+                      or child.findall(".//" + qn("w:fldChar")))
+        blank = not text.strip() and not structural
+        if blank and previous_was_blank:
+            body.remove(child)
+            continue
+        previous_was_blank = blank
 
 
 # ------------------------------------------------------------------ figures
@@ -527,8 +723,27 @@ class Converter:
         return clean_text(s, self.cites, self.labels)
 
     # -- block helpers ------------------------------------------------
-    def heading(self, text, level, numbered=None):
-        p = self.doc.add_paragraph()
+    #
+    # The style carries the outline level, which is what Word's navigation
+    # pane and its TOC field read; the run formatting below carries the look.
+    # Both are set, because a heading that only looks like a heading leaves
+    # the table of contents empty.
+    # The report's top level is the chapter; the literature review has no
+    # chapters, so its sections are its top level. Mapping both to Heading 2
+    # would give that document a contents list with nothing in it at level 1.
+    STYLE_FOR_LEVEL = {0: "Heading 1", 1: "Heading 2", 2: "Heading 3"}
+    STYLE_FLAT = {0: "Heading 1", 1: "Heading 1", 2: "Heading 2",
+                  3: "Heading 3"}
+
+    def style_for(self, level):
+        table = self.STYLE_FOR_LEVEL if self.per_chapter else self.STYLE_FLAT
+        return table.get(level)
+
+    def heading(self, text, level, numbered=None, style=None):
+        # A heading that wrapped across two source lines must not carry that
+        # newline into the contents list Word builds from it.
+        text = " ".join(text.split())
+        p = self.doc.add_paragraph(style=style or self.style_for(level))
         p.paragraph_format.space_before = Pt(12 if level <= 2 else 8)
         p.paragraph_format.space_after = Pt(4)
         p.paragraph_format.keep_with_next = True
@@ -549,18 +764,21 @@ class Converter:
         else:
             r = p.add_run((numbered + "  " if numbered else "") + text)
             r.italic = True
+            r.bold = False  # the Heading style is bold; this level is not
             r.font.size = Pt(12)
         return p
 
     def caption(self, text, kind, number):
-        p = self.doc.add_paragraph()
+        # The style name is what the List of Figures and List of Tables
+        # fields select on, so the two kinds must not share one style.
+        p = self.doc.add_paragraph(style=f"{kind}Caption")
         p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p.paragraph_format.space_after = Pt(8)
         p.paragraph_format.space_before = Pt(4)
         r = p.add_run(f"{kind} {number}: ")
         r.bold = True
         r.font.size = Pt(10)
-        for t, st in self.ix(text):
+        for t, st in unwrap_source_lines(self.ix(text)):
             r = p.add_run(t)
             r.font.size = Pt(10)
             r.bold = "b" in st
@@ -572,20 +790,34 @@ class Converter:
         number = f"{self.chap}.{self.tbl}" if self.per_chapter else str(self.tbl)
         if cap:
             self.caption(cap.group(1), "Table", number)
-        inner = None
-        for env in ("tabularx", "tabular", "longtable"):
-            m = re.search(r"\\begin\{" + env + r"\}", body)
-            if m:
-                bs, be, _ = find_env(body, m.start(), env)
-                inner = body[bs:be]
-                # drop the column spec argument
-                inner = re.sub(r"^\s*(\{[^{}]*\}|\\textwidth|\[[^\]]*\])*", "",
-                               inner, count=1)
-                inner = re.sub(r"^\s*\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}",
-                               "", inner, count=1)
+        # One block can hold more than one grid -- the nomenclature page is a
+        # table of abbreviations followed by a table of symbols -- and taking
+        # only the first silently dropped the second.
+        rest, grids = body, []
+        while True:
+            earliest = None
+            for env in ("tabularx", "tabular", "longtable"):
+                m = re.search(r"\\begin\{" + env + r"\}", rest)
+                if m and (earliest is None or m.start() < earliest[1].start()):
+                    earliest = (env, m)
+            if earliest is None:
                 break
-        if inner is None:
-            return
+            env, m = earliest
+            bs, be, after = find_env(rest, m.start(), env)
+            inner = rest[bs:be]
+            # drop the column spec argument
+            inner = re.sub(r"^\s*(\{[^{}]*\}|\\textwidth|\[[^\]]*\])*", "",
+                           inner, count=1)
+            inner = re.sub(r"^\s*\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}",
+                           "", inner, count=1)
+            grids.append(inner)
+            # find_env swallows a nested grid with its parent, so advancing
+            # past the whole block cannot emit an inner table twice.
+            rest = rest[after:]
+        for inner in grids:
+            self.emit_grid(inner)
+
+    def emit_grid(self, inner):
         rows = split_rows(inner)
         if not rows:
             return
@@ -596,20 +828,25 @@ class Converter:
         for ri, row in enumerate(rows):
             cells = t.add_row().cells
             for ci in range(ncol):
-                txt = row[ci] if ci < len(row) else ""
+                txt = (row[ci] if ci < len(row) else "").strip()
                 cell = cells[ci]
                 cell.text = ""
                 p = cell.paragraphs[0]
                 p.paragraph_format.space_after = Pt(2)
                 p.paragraph_format.line_spacing = 1.0
-                pieces = self.ix(txt)
+                pieces = unwrap_source_lines(self.ix(unwrap_multicolumn(txt)))
                 if ri == 0:
                     pieces = [(t_, st | {"b"}) for t_, st in pieces] or [("", {"b"})]
                 for t_, st in pieces:
-                    r = p.add_run(t_)
-                    r.font.size = Pt(9)
-                    r.bold = "b" in st
-                    r.italic = "i" in st
+                    # A cell can hold an explicit break too: the division of
+                    # work puts each member's entry number on its own line.
+                    for n, line in enumerate(t_.split(BREAK)):
+                        r = p.add_run(line)
+                        if n:
+                            r._r.insert(0, OxmlElement("w:br"))
+                        r.font.size = Pt(9)
+                        r.bold = "b" in st
+                        r.italic = "i" in st
                 if ri == 0:
                     shade(cell, "EEF1F5")
         self.doc.add_paragraph().paragraph_format.space_after = Pt(4)
@@ -647,7 +884,7 @@ class Converter:
             it = re.sub(r"^\s*\[([^\]]*)\]", r"\1 ", it).strip()
             style = "List Bullet" if kind == "itemize" else "List Number"
             p = self.doc.add_paragraph(style=style)
-            add_runs(p, self.ix(it))
+            add_runs(p, unwrap_source_lines(self.ix(it)))
             p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
             p.paragraph_format.space_after = Pt(3)
             p.paragraph_format.line_spacing = 1.3
@@ -674,8 +911,16 @@ class Converter:
         if marker in text:
             text = text.split(marker, 1)[1]
 
-        if "\\begin{thebibliography}" in text:
-            text = text.split("\\begin{thebibliography}")[0]
+        # The bibliography's entries are collected from the whole file
+        # separately, so here the environment is only stood down to a marker.
+        # Truncating at it, which is what this did before, threw away
+        # everything that follows it in the source -- all three appendices.
+        while True:
+            m = re.search(r"\\begin\{thebibliography\}", text)
+            if not m:
+                break
+            _, _, after = find_env(text, m.start(), "thebibliography")
+            text = text[:m.start()] + "\\arbiterbibliography " + text[after:]
 
         secnum = [0, 0, 0]
         pos = 0
@@ -693,6 +938,8 @@ class Converter:
             r"|\\(frontheading)\{"
             r"|\\(chaptersummary)\b"
             r"|\\(pending)\{"
+            r"|\\(tableofcontents|listoffigures|listoftables)\b"
+            r"|\\(arbiterbibliography)\b"
         )
         while True:
             m = token.search(text, pos)
@@ -727,6 +974,14 @@ class Converter:
                     if env == "center" and "tabular" in body:
                         flush()
                         self.emit_table(body)
+                    elif env == "center" and "\\begin{" in body:
+                        # A centred block with an environment inside it --
+                        # the framed minipage on the plagiarism page -- is
+                        # unwrapped and re-scanned. Emitting it as one
+                        # paragraph printed the inner LaTeX verbatim.
+                        text = text[:m.start()] + body + text[after:]
+                        pos = m.start()
+                        continue
                     elif env == "center":
                         flush()
                         p = self.doc.add_paragraph()
@@ -740,6 +995,13 @@ class Converter:
                     # flushright, spacing, a signature block -- is unwrapped
                     # and its body re-scanned, never appended raw. Appending
                     # raw is how a nested tabular ends up printed as LaTeX.
+                    if env in ("minipage", "parbox", "adjustbox",
+                               "wrapfigure", "varwidth"):
+                        # Its width argument is layout, not content.
+                        body = re.sub(
+                            r"^\s*(?:\[[^\]]*\])?"
+                            r"(?:\{(?:[^{}]|\{[^{}]*\})*\})?", "",
+                            body, count=1)
                     text = text[:m.start()] + body + text[after:]
                     pos = m.start()
                     continue
@@ -805,7 +1067,9 @@ class Converter:
                             depth -= 1
                         j += 1
                 self.doc.add_page_break()
-                p = self.heading(title, 1)
+                # Front matter sits at the top level of the contents, beside
+                # the chapters, exactly as \frontheading places it in the PDF.
+                p = self.heading(title, 1, style="Heading 1")
                 p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
                 pos = j
                 continue
@@ -833,27 +1097,49 @@ class Converter:
                 pos = i
                 continue
 
+            if m.group(8):  # tableofcontents / listoffigures / listoftables
+                flush()
+                instruction = {
+                    "tableofcontents": r'TOC \o "1-3" \h \z \u',
+                    "listoffigures": r'TOC \h \z \t "FigureCaption,1"',
+                    "listoftables": r'TOC \h \z \t "TableCaption,1"',
+                }[m.group(8)]
+                p = self.doc.add_paragraph()
+                p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.LEFT
+                p.paragraph_format.space_before = Pt(6)
+                field(p, instruction,
+                      "This list is built by Word. If it is still empty, "
+                      "click it and press F9, or choose Yes when Word offers "
+                      "to update the document's fields.")
+                pos = m.end()
+                continue
+
+            if m.group(9):  # the bibliography, in the place the source put it
+                flush()
+                self.emit_bibliography()
+                pos = m.end()
+                continue
+
         flush()
 
-        if self.bib:
-            self.doc.add_page_break()
-            p = self.heading("References", 1)
-            p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            for i, entry in enumerate(self.bib, 1):
-                par = self.doc.add_paragraph()
-                par.paragraph_format.left_indent = Inches(0.4)
-                par.paragraph_format.first_line_indent = Inches(-0.4)
-                par.paragraph_format.space_after = Pt(4)
-                par.paragraph_format.line_spacing = 1.0
-                par.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-                r = par.add_run(f"[{i}] ")
-                r.bold = True
+    def emit_bibliography(self):
+        # No heading here: \frontheading{References} precedes the environment
+        # in the source and has already been emitted.
+        for i, entry in enumerate(self.bib, 1):
+            par = self.doc.add_paragraph()
+            par.paragraph_format.left_indent = Inches(0.4)
+            par.paragraph_format.first_line_indent = Inches(-0.4)
+            par.paragraph_format.space_after = Pt(4)
+            par.paragraph_format.line_spacing = 1.0
+            par.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+            r = par.add_run(f"[{i}] ")
+            r.bold = True
+            r.font.size = Pt(10)
+            for t, st in self.ix(entry):
+                r = par.add_run(t)
                 r.font.size = Pt(10)
-                for t, st in self.ix(entry):
-                    r = par.add_run(t)
-                    r.font.size = Pt(10)
-                    r.italic = "i" in st
-                    r.bold = "b" in st
+                r.italic = "i" in st
+                r.bold = "b" in st
 
 
 # -------------------------------------------------------------------- docx
@@ -882,6 +1168,33 @@ def base_document(title_lines, subtitle_lines, kicker, logo: Path | None):
         s.right_margin = Inches(0.49)
         s.top_margin = Inches(0.98)
         s.bottom_margin = Inches(0.49)
+        number_the_pages(s)
+
+    # Word's built-in Heading styles are blue sans-serif out of the box, which
+    # is not what this report looks like. They are redefined rather than
+    # avoided, because the navigation pane and the contents field only read
+    # styles, never the formatting of a run.
+    for name, size in (("Heading 1", 14), ("Heading 2", 12), ("Heading 3", 12)):
+        h = doc.styles[name]
+        h.font.name = "Times New Roman"
+        h.font.size = Pt(size)
+        h.font.bold = True
+        h.font.italic = False
+        h.font.color.rgb = RGBColor(0, 0, 0)
+        h.element.get_or_add_rPr().get_or_add_rFonts().set(
+            qn("w:eastAsia"), "Times New Roman")
+        h.paragraph_format.line_spacing = 1.2
+        h.paragraph_format.keep_with_next = True
+        h.paragraph_format.first_line_indent = Inches(0)
+
+    for name in ("FigureCaption", "TableCaption"):
+        cs = doc.styles.add_style(name, WD_STYLE_TYPE.PARAGRAPH)
+        cs.base_style = doc.styles["Normal"]
+        cs.quick_style = False
+        cs.font.size = Pt(10)
+        cs.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        cs.paragraph_format.line_spacing = 1.15
+        cs.paragraph_format.first_line_indent = Inches(0)
 
     def centred(text, size, bold=False, italic=False, after=6):
         p = doc.add_paragraph()
@@ -967,9 +1280,15 @@ def main() -> None:
                         REPORT / "assets/smvdu-logo.png")
     conv = Converter(full, job["base"], preamble, job["per_chapter"], doc)
     conv.run()
+    collapse_blank_paragraphs(doc)
+    ask_word_to_update_fields(doc)
     job["out"].parent.mkdir(parents=True, exist_ok=True)
     doc.save(job["out"])
+    # A second copy in one folder, so the files to hand in are in one place.
+    WORD.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(job["out"], WORD / job["out"].name)
     print(f"wrote {job['out']}")
+    print(f"  copied to {WORD / job['out'].name}")
     # conv.tbl/conv.fig restart at each chapter, so report what the file holds
     print(f"  tables {len(doc.tables)}  figures {conv.figures_placed}"
           f"  refs {len(conv.bib)}  paragraphs {len(doc.paragraphs)}")
